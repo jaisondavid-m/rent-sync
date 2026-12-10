@@ -140,16 +140,45 @@
   gap: 18px;
 }
 
-.icon-button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
+.topbar-user-name {
   color: var(--color-text-secondary);
-  font-size: 16px;
+  font-size: 11px;
+}
+
+.logout-button {
+  border: 0;
+  background: transparent;
+  color: var(--color-brand);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 8px 0;
+}
+
+.logout-button:hover {
+  color: var(--color-brand-dark);
+}
+
+.dashboard-auth-state {
+  display: grid;
+  min-height: 100vh;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+}
+
+.dashboard-auth-state p {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.dashboard-error {
+  margin: 0;
+  background: #fff2f0;
+  color: #9e3f36;
+  font-size: 12px;
+  padding: 10px 24px;
 }
 
 .avatar {

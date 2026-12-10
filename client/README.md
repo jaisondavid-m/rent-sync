@@ -1,8 +1,9 @@
 # RentSync client
 
-The client is a React application built with Vite. Its current screen is a
-static dashboard shell intended as a starting point; it does not fetch or
-persist data.
+The client is a React application built with Vite. Login, registration, email
+verification, password recovery, and the dashboard session guard use the
+versioned backend API. The browser only holds the CSRF token in memory; session
+authentication is handled by the backend's HttpOnly cookie.
 
 ## Structure
 
@@ -10,7 +11,9 @@ persist data.
 src/
   app/                 Application composition and app-level styles
   components/layout/   Shared navigation and shell components
-  features/            Feature-owned screens and components
+  features/auth/       Login, registration, verification, and recovery pages
+  features/dashboard/  Authenticated dashboard shell
+  shared/api/          Same-origin API helpers
   shared/styles/       Design tokens and global styles
   main.jsx             Browser entry point
 ```
@@ -21,7 +24,12 @@ the presentation scaffold until they are needed.
 
 ## Commands
 
-Run these from `client/`:
+Run the API from `server/` and Vite from `client/`. Vite proxies `/api` to
+`http://127.0.0.1:8080` by default; configure `VITE_API_PROXY_TARGET` to use a
+different local API address. In production, configure the static host to serve
+`index.html` for `/login`, `/register`, `/verify-email`, and `/reset-password`.
+
+Run these commands from `client/`:
 
 ```sh
 npm run dev

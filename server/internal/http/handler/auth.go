@@ -1,0 +1,444 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"server/internal/domain"
+	"server/internal/http/middleware"
+	"server/internal/service"
+)
+
+const maxRequestBody = 1 << 20
+
+type AuthService interface {
+	Register(context.Context, service.Registration) error
+	Login(context.Context, string, string) (service.LoginResult, error)
+	Authenticate(context.Context, string) (domain.User, error)
+	Logout(context.Context, string) error
+	CSRFMatches(context.Context, string, string) (bool, error)
+	VerifyEmail(context.Context, string) error
+	ResendVerification(context.Context, string) error
+	ForgotPassword(context.Context, string) error
+	ResetPassword(context.Context, string, string, string) error
+	Allow(context.Context, string, string, string, int, time.Duration) (bool, error)
+	CreateProperty(context.Context, string, string, string) (domain.Property, error)
+	CreateInvitation(context.Context, string, string) (string, error)
+}
+
+type Handler struct {
+	auth           AuthService
+	frontendOrigin string
+	cookieSecure   bool
+}
+
+func New(auth AuthService, frontendOrigin string, cookieSecure bool) http.Handler {
+	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /api/v1/auth/csrf", h.csrf)
+	mux.HandleFunc("POST /api/v1/auth/register", h.register)
+	mux.HandleFunc("POST /api/v1/auth/login", h.login)
+	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
+	mux.HandleFunc("GET /api/v1/auth/me", h.me)
+	mux.HandleFunc("POST /api/v1/auth/verify-email", h.verifyEmail)
+	mux.HandleFunc("POST /api/v1/auth/resend-verification", h.resendVerification)
+	mux.HandleFunc("POST /api/v1/auth/forgot-password", h.forgotPassword)
+	mux.HandleFunc("POST /api/v1/auth/reset-password", h.resetPassword)
+	mux.Handle("POST /api/v1/properties", h.requireUser(http.HandlerFunc(h.createProperty)))
+	mux.Handle("POST /api/v1/properties/{propertyID}/invitations", h.requireUser(http.HandlerFunc(h.createInvitation)))
+
+	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
+		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
+	))
+}
+
+type userResponse struct {
+	ID            string     `json:"id"`
+	FullName      string     `json:"fullName"`
+	Email         string     `json:"email"`
+	Phone         string     `json:"phone"`
+	Role          string     `json:"role"`
+	EmailVerified bool       `json:"emailVerified"`
+	LastLoginAt   *time.Time `json:"lastLoginAt"`
+}
+
+func publicUser(user domain.User) userResponse {
+	return userResponse{
+		ID:            user.ID,
+		FullName:      user.FullName,
+		Email:         user.Email,
+		Phone:         user.Phone,
+		Role:          user.Role,
+		EmailVerified: user.EmailVerifiedAt != nil,
+		LastLoginAt:   user.LastLoginAt,
+	}
+}
+
+func (h *Handler) csrf(w http.ResponseWriter, r *http.Request) {
+	sessionToken := h.readSessionCookie(r)
+	if sessionToken != "" {
+		candidate, err := r.Cookie(h.csrfCookieName())
+		if err == nil {
+			valid, err := h.auth.CSRFMatches(r.Context(), sessionToken, candidate.Value)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "Unable to initialize request security.")
+				return
+			}
+			if valid {
+				writeJSON(w, http.StatusOK, map[string]string{"csrfToken": candidate.Value})
+				return
+			}
+		}
+		if _, err := h.auth.Authenticate(r.Context(), sessionToken); err == nil {
+			writeError(w, http.StatusUnauthorized, "Session security token is unavailable. Please sign in again.")
+			return
+		}
+	}
+	token, _, err := service.NewToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to initialize request security.")
+		return
+	}
+	h.setCSRFCookie(w, token, 24*time.Hour)
+	writeJSON(w, http.StatusOK, map[string]string{"csrfToken": token})
+}
+
+func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		FullName        string `json:"fullName"`
+		Email           string `json:"email"`
+		Phone           string `json:"phone"`
+		Password        string `json:"password"`
+		ConfirmPassword string `json:"confirmPassword"`
+		Role            string `json:"role"`
+		InvitationCode  string `json:"invitationCode"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "register", clientIP(r), "", 5, 15*time.Minute)
+	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
+		return
+	}
+	err = h.auth.Register(r.Context(), service.Registration{
+		FullName: request.FullName, Email: request.Email, Phone: request.Phone,
+		Password: request.Password, ConfirmPassword: request.ConfirmPassword,
+		Role: request.Role, InvitationCode: request.InvitationCode,
+	})
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{
+		"message": "If registration succeeded, check your email for a verification link.",
+	})
+}
+
+func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "login", clientIP(r), request.Email, 10, 15*time.Minute)
+	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
+		return
+	}
+	result, err := h.auth.Login(r.Context(), request.Email, request.Password)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	h.setSessionCookie(w, result.Session, result.ExpiresAt)
+	h.setCSRFCookie(w, result.CSRFToken, time.Until(result.ExpiresAt))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":      publicUser(result.User),
+		"csrfToken": result.CSRFToken,
+	})
+}
+
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	if err := h.auth.Logout(r.Context(), h.readSessionCookie(r)); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	h.clearSessionCookie(w)
+	h.clearCSRFCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	user, err := h.auth.Authenticate(r.Context(), h.readSessionCookie(r))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": publicUser(user)})
+}
+
+func (h *Handler) verifyEmail(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Token string `json:"token"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "verify-email", clientIP(r), "", 10, 15*time.Minute)
+	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
+		return
+	}
+	if err := h.auth.VerifyEmail(r.Context(), request.Token); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Email verified. You can now sign in."})
+}
+
+func (h *Handler) resendVerification(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Email string `json:"email"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "resend-verification", clientIP(r), request.Email, 5, time.Hour)
+	if !rateLimitResult(w, allowed, err, time.Hour) {
+		return
+	}
+	if err := h.auth.ResendVerification(r.Context(), request.Email); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{
+		"message": "If the account needs verification, a new link will be sent.",
+	})
+}
+
+func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Email string `json:"email"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "forgot-password", clientIP(r), request.Email, 5, time.Hour)
+	if !rateLimitResult(w, allowed, err, time.Hour) {
+		return
+	}
+	if err := h.auth.ForgotPassword(r.Context(), request.Email); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{
+		"message": "If an account exists for that email, password reset instructions will be sent.",
+	})
+}
+
+func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Token           string `json:"token"`
+		Password        string `json:"password"`
+		ConfirmPassword string `json:"confirmPassword"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "reset-password", clientIP(r), "", 10, time.Hour)
+	if !rateLimitResult(w, allowed, err, time.Hour) {
+		return
+	}
+	if err := h.auth.ResetPassword(r.Context(), request.Token, request.Password, request.ConfirmPassword); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	h.clearSessionCookie(w)
+	h.clearCSRFCookie(w)
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Password changed. Sign in with your new password."})
+}
+
+func (h *Handler) createProperty(w http.ResponseWriter, r *http.Request) {
+	user := authenticatedUser(r)
+	var request struct {
+		Name    string `json:"name"`
+		Address string `json:"address"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	property, err := h.auth.CreateProperty(r.Context(), user.ID, request.Name, request.Address)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, property)
+}
+
+func (h *Handler) createInvitation(w http.ResponseWriter, r *http.Request) {
+	user := authenticatedUser(r)
+	code, err := h.auth.CreateInvitation(r.Context(), user.ID, r.PathValue("propertyID"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{
+		"code":      code,
+		"expiresIn": "7 days",
+	})
+}
+
+func (h *Handler) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, err := h.auth.Authenticate(r.Context(), h.readSessionCookie(r))
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userContextKey{}, user)))
+	})
+}
+
+type userContextKey struct{}
+
+func authenticatedUser(r *http.Request) domain.User {
+	user, _ := r.Context().Value(userContextKey{}).(domain.User)
+	return user
+}
+
+func (h *Handler) sessionCookieName() string {
+	if h.cookieSecure {
+		return "__Host-rentsync_session"
+	}
+	return "rentsync_session"
+}
+
+func (h *Handler) csrfCookieName() string {
+	if h.cookieSecure {
+		return "__Host-rentsync_csrf"
+	}
+	return "rentsync_csrf"
+}
+
+func (h *Handler) readSessionCookie(r *http.Request) string {
+	cookie, err := r.Cookie(h.sessionCookieName())
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (h *Handler) setSessionCookie(w http.ResponseWriter, value string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name: h.sessionCookieName(), Value: value, Path: "/", Expires: expires.UTC(),
+		MaxAge: int(time.Until(expires).Seconds()), HttpOnly: true, Secure: h.cookieSecure,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func (h *Handler) setCSRFCookie(w http.ResponseWriter, value string, lifetime time.Duration) {
+	http.SetCookie(w, &http.Cookie{
+		Name: h.csrfCookieName(), Value: value, Path: "/", Expires: time.Now().Add(lifetime).UTC(),
+		MaxAge: int(lifetime.Seconds()), Secure: h.cookieSecure, SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: h.sessionCookieName(), Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: h.cookieSecure, SameSite: http.SameSiteStrictMode})
+}
+
+func (h *Handler) clearCSRFCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: h.csrfCookieName(), Value: "", Path: "/", MaxAge: -1,
+		Secure: h.cookieSecure, SameSite: http.SameSiteStrictMode})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, destination any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		writeError(w, http.StatusBadRequest, "Request body is invalid.")
+		return false
+	}
+	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "Request body must contain one JSON object.")
+		return false
+	}
+	return true
+}
+
+func rateLimitResult(w http.ResponseWriter, allowed bool, err error, window time.Duration) bool {
+	if err != nil {
+		writeServiceError(w, err)
+		return false
+	}
+	if !allowed {
+		w.Header().Set("Retry-After", strconv.FormatInt(int64(window.Seconds()), 10))
+		writeServiceError(w, service.ErrRateLimited)
+		return false
+	}
+	return true
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func writeServiceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, service.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "Please check the information you entered.")
+	case errors.Is(err, domain.ErrEmailTaken):
+		writeError(w, http.StatusConflict, "An account with that email already exists.")
+	case errors.Is(err, domain.ErrInvalidInvitation):
+		writeError(w, http.StatusBadRequest, "The invitation code is invalid or expired.")
+	case errors.Is(err, service.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "Invalid email or password.")
+	case errors.Is(err, service.ErrEmailUnverified):
+		writeError(w, http.StatusForbidden, "Verify your email before signing in.")
+	case errors.Is(err, service.ErrAccountUnavailable):
+		writeError(w, http.StatusForbidden, "This account is unavailable.")
+	case errors.Is(err, service.ErrInvalidToken):
+		writeError(w, http.StatusBadRequest, "This link is invalid or has expired.")
+	case errors.Is(err, service.ErrRateLimited):
+		writeError(w, http.StatusTooManyRequests, err.Error())
+	case errors.Is(err, service.ErrEmailDelivery):
+		log.Printf("email delivery failed: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "Email delivery is temporarily unavailable. Please try again later.")
+	case errors.Is(err, service.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "Please sign in to continue.")
+	case errors.Is(err, domain.ErrForbidden):
+		writeError(w, http.StatusForbidden, "You are not allowed to perform this action.")
+	case errors.Is(err, domain.ErrNotFound):
+		writeError(w, http.StatusUnauthorized, "Please sign in to continue.")
+	default:
+		log.Printf("request failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("write response failed: %v", err)
+	}
+}
