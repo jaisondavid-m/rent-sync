@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BuildingIcon, HomeIcon } from '../../components/icons/Icons.jsx'
 import { postAuth } from '../../shared/api/auth.js'
 import './auth.css'
 
@@ -19,6 +20,8 @@ function AuthPage({ page }) {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [demoLoadingRole, setDemoLoadingRole] = useState('')
+  const [demoEnabled, setDemoEnabled] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [values, setValues] = useState({
@@ -38,6 +41,35 @@ function AuthPage({ page }) {
       window.history.replaceState(null, '', window.location.pathname)
     }
   }, [token])
+
+  useEffect(() => {
+    if (view !== 'login') return
+    let active = true
+    fetch('/api/v1/auth/demo', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : { enabled: false }))
+      .then((data) => {
+        if (active) setDemoEnabled(Boolean(data?.enabled))
+      })
+      .catch(() => {
+        if (active) setDemoEnabled(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [view])
+
+  async function loginDemo(demoRole) {
+    setError('')
+    setNotice('')
+    setDemoLoadingRole(demoRole)
+    try {
+      await postAuth('demo-login', { role: demoRole })
+      window.location.assign('/')
+    } catch (requestError) {
+      setError(requestError.message)
+      setDemoLoadingRole('')
+    }
+  }
 
   function updateValue(event) {
     const { name, value } = event.target
@@ -359,6 +391,52 @@ function AuthPage({ page }) {
             <p className="auth-switch">
               Already have an account? <a href="/login">Sign in</a>
             </p>
+          ) : null}
+
+          {view === 'login' && demoEnabled ? (
+            <section className="demo-access" aria-labelledby="demo-access-title">
+              <div className="demo-access-header">
+                <h2 id="demo-access-title">Explore Rent-Sync</h2>
+                <p>Experience the platform using a live demo account. No registration required.</p>
+              </div>
+              <div className="demo-cards">
+                <div className="demo-card">
+                  <div className="demo-card-top">
+                    <span className="demo-card-icon"><BuildingIcon size={16} /></span>
+                    <div>
+                      <strong>Property Owner</strong>
+                      <span>Manage properties, tenants, rent and maintenance.</span>
+                    </div>
+                  </div>
+                  <button
+                    className="demo-card-button"
+                    disabled={loading || Boolean(demoLoadingRole)}
+                    onClick={() => loginDemo('OWNER')}
+                    type="button"
+                  >
+                    {demoLoadingRole === 'OWNER' ? 'Signing in…' : 'Explore as Owner'}
+                  </button>
+                </div>
+
+                <div className="demo-card">
+                  <div className="demo-card-top">
+                    <span className="demo-card-icon"><HomeIcon size={16} /></span>
+                    <div>
+                      <strong>Tenant</strong>
+                      <span>Explore your home, rental payments and maintenance requests.</span>
+                    </div>
+                  </div>
+                  <button
+                    className="demo-card-button"
+                    disabled={loading || Boolean(demoLoadingRole)}
+                    onClick={() => loginDemo('TENANT')}
+                    type="button"
+                  >
+                    {demoLoadingRole === 'TENANT' ? 'Signing in…' : 'Explore as Tenant'}
+                  </button>
+                </div>
+              </div>
+            </section>
           ) : null}
         </div>
 

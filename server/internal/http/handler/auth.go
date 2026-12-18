@@ -47,6 +47,7 @@ type Handler struct {
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
+	demoMode       bool
 }
 
 type Option func(*Handler)
@@ -54,6 +55,12 @@ type Option func(*Handler)
 func WithTrustProxy(trust bool) Option {
 	return func(h *Handler) {
 		h.trustProxy = trust
+	}
+}
+
+func WithDemoMode(enabled bool) Option {
+	return func(h *Handler) {
+		h.demoMode = enabled
 	}
 }
 
@@ -115,6 +122,8 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/v1/auth/csrf", h.csrf)
+	mux.HandleFunc("GET /api/v1/auth/demo", h.demoStatus)
+	mux.HandleFunc("POST /api/v1/auth/demo-login", h.demoLogin)
 	mux.HandleFunc("POST /api/v1/auth/register", h.register)
 	mux.HandleFunc("POST /api/v1/auth/login", h.login)
 	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
@@ -253,6 +262,50 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.auth.Login(r.Context(), request.Email, request.Password)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	h.setSessionCookie(w, result.Session, result.ExpiresAt)
+	h.setCSRFCookie(w, result.CSRFToken, time.Until(result.ExpiresAt))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":      publicUser(result.User),
+		"csrfToken": result.CSRFToken,
+	})
+}
+
+func (h *Handler) demoStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": h.demoMode})
+}
+
+func (h *Handler) demoLogin(w http.ResponseWriter, r *http.Request) {
+	if !h.demoMode {
+		writeError(w, http.StatusNotFound, "Demo access is disabled.")
+		return
+	}
+	var request struct {
+		Role string `json:"role"`
+	}
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	allowed, err := h.auth.Allow(r.Context(), "demo-login", h.clientIP(r), request.Role, 15, 15*time.Minute)
+	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
+		return
+	}
+	var email, password string
+	switch strings.ToUpper(strings.TrimSpace(request.Role)) {
+	case domain.RoleOwner:
+		email = "owner@rentsync.demo"
+		password = "DemoOwner2026!"
+	case domain.RoleTenant:
+		email = "tenant@rentsync.demo"
+		password = "DemoTenant2026!"
+	default:
+		writeError(w, http.StatusBadRequest, "Demo role must be OWNER or TENANT.")
+		return
+	}
+	result, err := h.auth.Login(r.Context(), email, password)
 	if err != nil {
 		writeServiceError(w, err)
 		return

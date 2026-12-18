@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../../shared/api/client.js'
+import { BellIcon } from '../icons/Icons.jsx'
 
 const VIEW_TITLES = {
   overview: 'Overview',
@@ -70,7 +71,7 @@ function Topbar({ user, currentView, onLogout }) {
             onClick={() => setOpen((v) => !v)}
             type="button"
           >
-            🔔
+            <BellIcon size={16} />
             {unreadCount > 0 ? <span className="notif-badge">{unreadCount}</span> : null}
           </button>
           {open ? (

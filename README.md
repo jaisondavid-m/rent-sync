@@ -32,6 +32,7 @@ FRONTEND_ORIGIN=http://localhost:5173
 APP_URL=http://localhost:5173
 COOKIE_SECURE=false
 DEBUG_MODE=true
+DEMO_MODE=true
 TRUST_PROXY=false
 MAILER_MODE=log
 ```
@@ -41,6 +42,11 @@ MAILER_MODE=log
 cd server
 go run ./cmd/seed
 go run ./cmd/api
+```
+
+To reset only demo records back to a clean state without touching non-demo data:
+```sh
+go run ./cmd/seed --reset
 ```
 
 ### 4. Start Frontend
@@ -56,11 +62,12 @@ Open `http://localhost:5173`.
 
 ## Demo Credentials (Development Only)
 
+When `DEMO_MODE=true` is set in `server/.env` (development only), the login page displays **Explore Rent-Sync** with one-click **Explore as Owner** and **Explore as Tenant** buttons.
+
 | Role | Email | Password |
 | :--- | :--- | :--- |
 | **Owner (Propcare NW)** | `owner@rentsync.demo` | `DemoOwner2026!` |
-| **Tenant (Unit 201)** | `tenant@rentsync.demo` | `DemoTenant2026!` |
-| **Tenant (Unit 102)** | `tenant2@rentsync.demo` | `DemoTenant2026!` |
+| **Tenant (Willow Creek Unit 201)** | `tenant@rentsync.demo` | `DemoTenant2026!` |
 
 ---
 

@@ -66,9 +66,9 @@ export async function apiRequest(path, options = {}) {
 
 export const formatCurrencyCents = (cents) => {
   const amount = Number(cents || 0) / 100
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('en-IN', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'INR',
     maximumFractionDigits: 0,
   }).format(amount)
 }

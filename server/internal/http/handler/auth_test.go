@@ -124,3 +124,37 @@ func TestWriteServiceErrorMapsNotFoundTo404(t *testing.T) {
 		t.Fatalf("ErrNotFound status = %d, want 404", recorder.Code)
 	}
 }
+
+func TestDemoLoginDisabledByDefaultAndRejectsInvalidRoles(t *testing.T) {
+	apiDisabled := New(&handlerAuth{}, "http://localhost:5173", false)
+	csrfResp := httptest.NewRecorder()
+	apiDisabled.ServeHTTP(csrfResp, httptest.NewRequest(http.MethodGet, "/api/v1/auth/csrf", nil))
+	var csrf struct {
+		Token string `json:"csrfToken"`
+	}
+	_ = json.Unmarshal(csrfResp.Body.Bytes(), &csrf)
+	cookie := csrfResp.Result().Cookies()[0]
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/demo-login", strings.NewReader(`{"role":"OWNER"}`))
+	req.Header.Set("Origin", "http://localhost:5173")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", csrf.Token)
+	req.AddCookie(cookie)
+	resp := httptest.NewRecorder()
+	apiDisabled.ServeHTTP(resp, req)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("disabled demo-login status = %d, want 404", resp.Code)
+	}
+
+	apiEnabled := New(&handlerAuth{}, "http://localhost:5173", false, WithDemoMode(true))
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/auth/demo-login", strings.NewReader(`{"role":"ADMIN"}`))
+	req2.Header.Set("Origin", "http://localhost:5173")
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("X-CSRF-Token", csrf.Token)
+	req2.AddCookie(cookie)
+	resp2 := httptest.NewRecorder()
+	apiEnabled.ServeHTTP(resp2, req2)
+	if resp2.Code != http.StatusBadRequest {
+		t.Fatalf("ADMIN demo-login status = %d, want 400", resp2.Code)
+	}
+}

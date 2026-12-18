@@ -304,7 +304,7 @@ function TenantsPage({ user }) {
               />
             </label>
             <label className="form-field">
-              <span>Monthly rent (USD)</span>
+              <span>Monthly rent (INR)</span>
               <input
                 type="number"
                 min={0}
