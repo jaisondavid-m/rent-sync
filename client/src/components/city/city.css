@@ -1,0 +1,75 @@
+.city-bg-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #eff2ed;
+}
+
+.city-bg-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.city-interactive-target {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.city-building-body {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.city-building:hover .city-building-body {
+  transform: translateY(-4px);
+}
+
+.city-building.is-building-selected .city-building-body {
+  transform: translateY(-7px);
+}
+
+.city-route-active {
+  stroke: #368051 !important;
+  stroke-width: 2.5 !important;
+  animation: city-route-dash 2.2s linear infinite;
+}
+
+@keyframes city-route-dash {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+.city-tree-canopy {
+  transform-origin: 0 -10px;
+  animation: city-tree-sway 5.5s ease-in-out infinite;
+}
+
+@keyframes city-tree-sway {
+  0%,
+  100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.8deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .city-layer-distant {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-tree-canopy,
+  .city-route-active {
+    animation: none !important;
+  }
+
+  .city-building-body {
+    transition: none !important;
+  }
+}
