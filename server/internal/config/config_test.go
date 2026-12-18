@@ -14,6 +14,7 @@ func setConfigEnvironment(t *testing.T, environment, secure, frontendOrigin, app
 	t.Setenv("FRONTEND_ORIGIN", frontendOrigin)
 	t.Setenv("APP_URL", appURL)
 	t.Setenv("COOKIE_SECURE", secure)
+	t.Setenv("DEBUG_MODE", "false")
 	t.Setenv("SMTP_HOST", "smtp.example.com")
 	t.Setenv("SMTP_PORT", "587")
 	t.Setenv("SMTP_USERNAME", "")
@@ -29,6 +30,47 @@ func TestDevelopmentAllowsHTTPAndInsecureCookies(t *testing.T) {
 	}
 	if cfg.CookieSecure {
 		t.Fatal("development config unexpectedly enabled Secure cookies")
+	}
+}
+
+func TestDebugModeDefaultsDisabled(t *testing.T) {
+	setConfigEnvironment(t, "development", "false", "http://localhost:5173", "http://localhost:5173")
+	if err := os.Unsetenv("DEBUG_MODE"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load development config: %v", err)
+	}
+	if cfg.DebugMode {
+		t.Fatal("debug mode was enabled without DEBUG_MODE=true")
+	}
+}
+
+func TestDebugModeIsAvailableOnlyInDevelopment(t *testing.T) {
+	setConfigEnvironment(t, "development", "false", "http://localhost:5173", "http://localhost:5173")
+	t.Setenv("DEBUG_MODE", "true")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load development debug config: %v", err)
+	}
+	if !cfg.DebugMode {
+		t.Fatal("development config did not enable debug mode")
+	}
+
+	setConfigEnvironment(t, "production", "true", "https://app.example.com", "https://app.example.com")
+	t.Setenv("DEBUG_MODE", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("production config accepted DEBUG_MODE=true")
+	}
+}
+
+func TestDebugModeMustBeBoolean(t *testing.T) {
+	setConfigEnvironment(t, "development", "false", "http://localhost:5173", "http://localhost:5173")
+	t.Setenv("DEBUG_MODE", "sometimes")
+	if _, err := Load(); err == nil {
+		t.Fatal("invalid DEBUG_MODE value was accepted")
 	}
 }
 
@@ -104,7 +146,7 @@ SMTP_FROM="RentSync <noreply@example.com>"
 func clearConfigEnvironment(t *testing.T) {
 	t.Helper()
 	keys := []string{
-		"ADDR", "APP_ENV", "APP_URL", "COOKIE_SECURE", "FRONTEND_ORIGIN",
+		"ADDR", "APP_ENV", "APP_URL", "COOKIE_SECURE", "DEBUG_MODE", "FRONTEND_ORIGIN",
 		"MYSQL_DSN", "SMTP_FROM", "SMTP_HOST", "SMTP_PASSWORD", "SMTP_PORT", "SMTP_USERNAME",
 	}
 	for _, key := range keys {

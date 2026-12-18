@@ -18,6 +18,7 @@ type Config struct {
 	Address        string
 	MySQLDSN       string
 	Environment    string
+	DebugMode      bool
 	FrontendOrigin string
 	CookieSecure   bool
 	SMTPHost       string
@@ -44,6 +45,17 @@ func Load() (Config, error) {
 		SMTPFrom:       strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		AppURL:         strings.TrimRight(strings.TrimSpace(os.Getenv("APP_URL")), "/"),
 		CookieSecure:   true,
+	}
+
+	if value, ok := os.LookupEnv("DEBUG_MODE"); ok {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("DEBUG_MODE must be a boolean: %w", err)
+		}
+		cfg.DebugMode = parsed
+	}
+	if cfg.DebugMode && cfg.Environment != "development" {
+		return Config{}, errors.New("DEBUG_MODE=true is only allowed with APP_ENV=development")
 	}
 
 	if value, ok := os.LookupEnv("COOKIE_SECURE"); ok {

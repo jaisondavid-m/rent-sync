@@ -63,9 +63,10 @@ type Mailer interface {
 }
 
 type Auth struct {
-	store  Store
-	mailer Mailer
-	now    func() time.Time
+	store     Store
+	mailer    Mailer
+	debugMode bool
+	now       func() time.Time
 }
 
 type Registration struct {
@@ -85,8 +86,8 @@ type LoginResult struct {
 	ExpiresAt time.Time
 }
 
-func NewAuth(store Store, mailer Mailer) *Auth {
-	return &Auth{store: store, mailer: mailer, now: time.Now}
+func NewAuth(store Store, mailer Mailer, debugMode bool) *Auth {
+	return &Auth{store: store, mailer: mailer, debugMode: debugMode, now: time.Now}
 }
 
 func (a *Auth) Register(ctx context.Context, input Registration) error {
@@ -311,6 +312,10 @@ func (a *Auth) ResetPassword(ctx context.Context, token, password, confirmPasswo
 }
 
 func (a *Auth) Allow(ctx context.Context, action, ip, email string, limit int, window time.Duration) (bool, error) {
+	if a.debugMode {
+		return true, nil
+	}
+
 	keys := []string{HashToken(action + "\x00ip\x00" + ip)}
 	if email != "" {
 		normalized, err := normalizeEmail(email)

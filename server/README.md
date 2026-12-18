@@ -42,6 +42,7 @@ Set these environment variables before starting the API:
 | `ADDR` | no | API listen address; defaults to `:8080` |
 | `APP_ENV` | no | Defaults to `production` |
 | `COOKIE_SECURE` | no | Defaults to `true`; set to `false` only with `APP_ENV=development` for local HTTP |
+| `DEBUG_MODE` | no | Defaults to `false`; set to `true` only with `APP_ENV=development` to disable authentication rate limits while developing |
 
 For local development, the API loads `server/.env` when started from the
 repository root, or `.env` when started from `server/`. Existing process

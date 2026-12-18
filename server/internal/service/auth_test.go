@@ -238,7 +238,7 @@ func (m *fakeMailer) SendPasswordReset(_ context.Context, _, _ string, token str
 func newTestAuth() (*Auth, *fakeStore, *fakeMailer) {
 	store := newFakeStore()
 	mailer := &fakeMailer{}
-	auth := NewAuth(store, mailer)
+	auth := NewAuth(store, mailer, false)
 	auth.now = func() time.Time { return time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC) }
 	return auth, store, mailer
 }
@@ -465,6 +465,21 @@ func TestRateLimitCountsByActionAndIdentifier(t *testing.T) {
 	allowed, err := auth.Allow(context.Background(), "login", "203.0.113.8", "person@example.com", 2, time.Minute)
 	if err != nil || allowed {
 		t.Fatalf("attempt beyond limit allowed=%v error=%v, want blocked", allowed, err)
+	}
+}
+
+func TestDebugModeDisablesRateLimits(t *testing.T) {
+	store := newFakeStore()
+	auth := NewAuth(store, &fakeMailer{}, true)
+
+	for attempt := 0; attempt < 20; attempt++ {
+		allowed, err := auth.Allow(context.Background(), "login", "203.0.113.8", "person@example.com", 1, time.Minute)
+		if err != nil || !allowed {
+			t.Fatalf("attempt %d allowed=%v error=%v, want allowed", attempt+1, allowed, err)
+		}
+	}
+	if len(store.rateCounts) != 0 {
+		t.Fatalf("debug mode recorded %d rate-limit attempts, want none", len(store.rateCounts))
 	}
 }
 

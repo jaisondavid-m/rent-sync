@@ -47,7 +47,7 @@ func run() error {
 		return err
 	}
 
-	auth := service.NewAuth(store, mailer)
+	auth := service.NewAuth(store, mailer, cfg.DebugMode)
 	server := &http.Server{
 		Addr:              cfg.Address,
 		Handler:           authhttp.New(auth, cfg.FrontendOrigin, cfg.CookieSecure),
