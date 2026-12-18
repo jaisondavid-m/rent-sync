@@ -1,58 +1,82 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { buildArchitecturalScene } from './buildingGeometry.js'
+import { createCameraController } from './cameraSystem.js'
+import { createArchitecturalMaterials } from './materials.js'
+import { buildSpatialMarkers } from './spatialMarkers.js'
 
-const COLOR_MAP = {
-  OCCUPIED_PAID: 0x368051,
-  OCCUPIED_DUE: 0xd29d46,
-  OCCUPIED_OVERDUE: 0xc24135,
-  VACANT: 0x9aa59d,
-  MAINTENANCE: 0xd97706,
-  GOOD: 0x368051,
-  FAIR: 0xd29d46,
-  NEEDS_REPAIR: 0xc24135,
-}
-
-function getUnitColor(unit, viewMode) {
-  if (viewMode === 'condition') {
-    return COLOR_MAP[unit.conditionRating] || COLOR_MAP.GOOD
-  }
-  if (unit.status === 'VACANT') return COLOR_MAP.VACANT
-  if (unit.status === 'MAINTENANCE') return COLOR_MAP.MAINTENANCE
-  if (unit.rentStatus === 'OVERDUE') return COLOR_MAP.OCCUPIED_OVERDUE
-  if (unit.rentStatus === 'DUE' || unit.rentStatus === 'PARTIALLY_PAID') return COLOR_MAP.OCCUPIED_DUE
-  return COLOR_MAP.OCCUPIED_PAID
-}
+const EXPLODE_GAP = 2.15
 
 function BuildingCanvas({
   units,
   maintenance,
   selectedFloor,
   selectedUnitId,
-  viewMode,
+  filterMode,
+  exploded,
+  layers,
+  cameraPreset,
+  cameraTrigger,
   onSelectUnit,
   onSelectMaintenance,
 }) {
   const containerRef = useRef(null)
+  const [floorLabels, setFloorLabels] = useState([])
   const [webglError] = useState(() => {
     try {
       const c = document.createElement('canvas')
       if (!c.getContext('webgl2') && !c.getContext('webgl')) {
-        return 'WebGL is unavailable on this device. Use the 2D Floor Grid below.'
+        return 'WebGL is unavailable on this device. Switch to the 2D Floor Grid.'
       }
       return ''
     } catch {
-      return 'WebGL is unavailable on this device. Use the 2D Floor Grid below.'
+      return 'WebGL is unavailable on this device. Switch to the 2D Floor Grid.'
     }
   })
-  const onSelectUnitRef = useRef(onSelectUnit)
-  const onSelectMaintRef = useRef(onSelectMaintenance)
 
+  const callbacksRef = useRef({ onSelectUnit, onSelectMaintenance })
   useEffect(() => {
-    onSelectUnitRef.current = onSelectUnit
-    onSelectMaintRef.current = onSelectMaintenance
+    callbacksRef.current = { onSelectUnit, onSelectMaintenance }
   }, [onSelectUnit, onSelectMaintenance])
 
+  const stateRef = useRef({
+    exploded,
+    selectedFloor,
+    selectedUnitId,
+    cameraPreset,
+  })
+  const controllerRef = useRef(null)
+  const sceneRef = useRef(null)
+
+  useEffect(() => {
+    stateRef.current = { exploded, selectedFloor, selectedUnitId, cameraPreset }
+  }, [exploded, selectedFloor, selectedUnitId, cameraPreset])
+
+  // Trigger camera preset / floor / unit focus transitions without rebuilding WebGL scene
+  useEffect(() => {
+    const ctrl = controllerRef.current
+    const built = sceneRef.current
+    if (!ctrl || !built) return
+
+    if (selectedUnitId && built.unitRegistry.has(selectedUnitId)) {
+      const entry = built.unitRegistry.get(selectedUnitId)
+      const worldPos = new THREE.Vector3()
+      entry.unitGroup.getWorldPosition(worldPos)
+      ctrl.focusUnit(worldPos, entry.zSign)
+      return
+    }
+    if (selectedFloor !== 'ALL') {
+      const fg = built.floorGroups.find((f) => String(f.userData.floorNumber) === String(selectedFloor))
+      if (fg) {
+        ctrl.focusFloor(fg.position.y)
+        return
+      }
+    }
+    ctrl.applyPreset(cameraPreset || 'isometric')
+  }, [selectedUnitId, selectedFloor, cameraPreset, cameraTrigger])
+
+  // Build WebGL scene when structural/data props change
   useEffect(() => {
     if (webglError) return
     const container = containerRef.current
@@ -62,149 +86,61 @@ function BuildingCanvas({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
     } catch {
-      container.textContent = 'WebGL is unavailable on this device. Use the 2D Floor Grid below.'
       return
     }
 
-    const width = container.clientWidth || 640
-    const height = container.clientHeight || 440
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const width = container.clientWidth || 720
+    const height = container.clientHeight || 500
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setSize(width, height)
-    renderer.setClearColor(0xf2f5f2, 1)
+    renderer.setClearColor(0xedf1ed, 1)
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200)
+    scene.fog = new THREE.Fog(0xedf1ed, 28, 75)
 
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 160)
     const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableDamping = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    controls.dampingFactor = 0.08
-    controls.maxPolarAngle = Math.PI / 2 - 0.05
+    controls.enableDamping = !reducedMotion
+    controls.dampingFactor = 0.075
+    controls.maxPolarAngle = Math.PI / 2 - 0.04
     controls.minDistance = 6
-    controls.maxDistance = 42
+    controls.maxDistance = 46
 
-    // Lighting
-    scene.add(new THREE.AmbientLight(0xffffff, 0.85))
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.85)
-    dirLight.position.set(12, 22, 14)
-    scene.add(dirLight)
+    // Soft architectural lighting
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd6ce, 0.95))
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.85)
+    keyLight.position.set(16, 26, 18)
+    scene.add(keyLight)
+    const fillLight = new THREE.DirectionalLight(0xdbe6ec, 0.35)
+    fillLight.position.set(-14, 10, -12)
+    scene.add(fillLight)
 
-    // Group units by floor
-    const floorsMap = new Map()
-    for (const u of units) {
-      const fl = u.floorNumber || 1
-      if (!floorsMap.has(fl)) floorsMap.set(fl, [])
-      floorsMap.get(fl).push(u)
-    }
-    const sortedFloors = Array.from(floorsMap.keys()).sort((a, b) => a - b)
-    const maxUnitsPerFloor = Math.max(1, ...Array.from(floorsMap.values()).map((arr) => arr.length))
-    const cols = Math.min(4, maxUnitsPerFloor)
-    const rowsPerFloor = Math.ceil(maxUnitsPerFloor / cols)
+    const matKit = createArchitecturalMaterials()
+    const built = buildArchitecturalScene({
+      units,
+      materials: matKit.materials,
+      selectedUnitId: stateRef.current.selectedUnitId,
+      filterMode,
+      layers,
+    })
+    scene.add(built.root)
+    sceneRef.current = built
 
-    const unitWidth = 2.6
-    const unitDepth = 2.4
-    const unitHeight = 1.45
-    const gap = 0.35
-    const floorStep = 2.05
-
-    const buildingWidth = cols * (unitWidth + gap) + 0.8
-    const buildingDepth = rowsPerFloor * (unitDepth + gap) + 0.8
-
-    // Ground plaza
-    const groundGeo = new THREE.PlaneGeometry(buildingWidth + 14, buildingDepth + 14)
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0xe6ece6, roughness: 0.95 })
-    const ground = new THREE.Mesh(groundGeo, groundMat)
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.1
-    scene.add(ground)
-
-    const interactiveMeshes = []
-    const unitPositions = new Map()
-
-    sortedFloors.forEach((floorNum, floorIdx) => {
-      const isDimmed = selectedFloor !== 'ALL' && Number(selectedFloor) !== floorNum
-      const yBase = floorIdx * floorStep
-
-      // Floor slab
-      const slabGeo = new THREE.BoxGeometry(buildingWidth, 0.18, buildingDepth)
-      const slabMat = new THREE.MeshStandardMaterial({
-        color: isDimmed ? 0xd9ded9 : 0xc7d1c8,
-        transparent: isDimmed,
-        opacity: isDimmed ? 0.25 : 1,
-      })
-      const slab = new THREE.Mesh(slabGeo, slabMat)
-      slab.position.set(0, yBase, 0)
-      scene.add(slab)
-
-      const floorUnits = floorsMap.get(floorNum) || []
-      floorUnits.forEach((unit, idx) => {
-        const col = idx % cols
-        const row = Math.floor(idx / cols)
-        const x = (col - (cols - 1) / 2) * (unitWidth + gap)
-        const z = (row - (rowsPerFloor - 1) / 2) * (unitDepth + gap)
-        const y = yBase + 0.18 + unitHeight / 2
-
-        unitPositions.set(unit.id, new THREE.Vector3(x, y + unitHeight / 2 + 0.35, z))
-
-        const isSelected = unit.id === selectedUnitId
-        const colorHex = getUnitColor(unit, viewMode)
-        const boxGeo = new THREE.BoxGeometry(unitWidth, unitHeight, unitDepth)
-        const boxMat = new THREE.MeshStandardMaterial({
-          color: colorHex,
-          transparent: isDimmed,
-          opacity: isDimmed ? 0.18 : 0.92,
-          emissive: isSelected ? 0x1e4d30 : 0x000000,
-          emissiveIntensity: isSelected ? 0.45 : 0,
-        })
-        const mesh = new THREE.Mesh(boxGeo, boxMat)
-        mesh.position.set(x, y, z)
-        mesh.userData = { kind: 'unit', unit }
-        scene.add(mesh)
-        if (!isDimmed) {
-          interactiveMeshes.push(mesh)
-        }
-
-        const edges = new THREE.LineSegments(
-          new THREE.EdgesGeometry(boxGeo),
-          new THREE.LineBasicMaterial({
-            color: isSelected ? 0x112a1b : 0xffffff,
-            transparent: true,
-            opacity: isDimmed ? 0.15 : isSelected ? 0.95 : 0.45,
-          }),
-        )
-        mesh.add(edges)
-      })
+    const markers = buildSpatialMarkers({
+      maintenance,
+      unitRegistry: built.unitRegistry,
+      interactiveMeshes: built.interactiveMeshes,
+      visible: layers.markers !== false,
     })
 
-    // Spatial maintenance pins for open/in-progress requests
-    const openMaint = (maintenance || []).filter((m) => m.status === 'OPEN' || m.status === 'IN_PROGRESS')
-    const offsetCount = new Map()
-    for (const req of openMaint) {
-      if (!req.unitId || !unitPositions.has(req.unitId)) continue
-      const unitObj = units.find((u) => u.id === req.unitId)
-      if (selectedFloor !== 'ALL' && unitObj && Number(selectedFloor) !== unitObj.floorNumber) continue
+    const ctrl = createCameraController(camera, controls, built.dimensions, reducedMotion)
+    controllerRef.current = ctrl
+    ctrl.applyPreset(stateRef.current.cameraPreset || 'isometric')
 
-      const count = offsetCount.get(req.unitId) || 0
-      offsetCount.set(req.unitId, count + 1)
-
-      const basePos = unitPositions.get(req.unitId)
-      const pinColor = req.priority === 'URGENT' || req.priority === 'HIGH' ? 0xd92d20 : 0xf59e0b
-      const pinGeo = new THREE.SphereGeometry(0.24, 16, 16)
-      const pinMat = new THREE.MeshStandardMaterial({ color: pinColor, emissive: pinColor, emissiveIntensity: 0.35 })
-      const pin = new THREE.Mesh(pinGeo, pinMat)
-      pin.position.set(basePos.x + (count - 0.5) * 0.45, basePos.y, basePos.z)
-      pin.userData = { kind: 'maintenance', request: req, unitId: req.unitId }
-      scene.add(pin)
-      interactiveMeshes.push(pin)
-    }
-
-    const totalHeight = Math.max(1, sortedFloors.length) * floorStep
-    camera.position.set(buildingWidth * 1.15 + 4, totalHeight * 0.85 + 4, buildingDepth * 1.35 + 5)
-    controls.target.set(0, totalHeight * 0.42, 0)
-    controls.update()
-
-    // Raycasting on pointer click (distinguish drag vs click)
+    // Raycasting (click vs orbit drag)
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     let downX = 0
@@ -216,21 +152,28 @@ function BuildingCanvas({
     }
 
     function onPointerUp(e) {
-      const dist = Math.hypot(e.clientX - downX, e.clientY - downY)
-      if (dist > 6) return
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return
       const rect = renderer.domElement.getBoundingClientRect()
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(interactiveMeshes, false)
-      if (hits.length > 0) {
-        const hit = hits[0].object.userData
-        if (hit.kind === 'maintenance') {
-          onSelectUnitRef.current?.(hit.unitId)
-          onSelectMaintRef.current?.(hit.request)
-        } else if (hit.kind === 'unit') {
-          onSelectUnitRef.current?.(hit.unit.id)
-        }
+      const hits = raycaster.intersectObjects(built.interactiveMeshes, false)
+      if (hits.length === 0) return
+
+      // Prioritize visible floor if isolated
+      const activeFloor = stateRef.current.selectedFloor
+      const visibleHit =
+        hits.find((h) => {
+          const fn = h.object.userData?.floorNumber
+          return activeFloor === 'ALL' || !fn || String(fn) === String(activeFloor)
+        }) || hits[0]
+
+      const data = visibleHit.object.userData
+      if (data.kind === 'maintenance') {
+        callbacksRef.current.onSelectUnit?.(data.unitId)
+        callbacksRef.current.onSelectMaintenance?.(data.request)
+      } else if (data.kind === 'unit') {
+        callbacksRef.current.onSelectUnit?.(data.unit.id)
       }
     }
 
@@ -239,19 +182,65 @@ function BuildingCanvas({
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return
-      const w = container.clientWidth || 640
-      const h = container.clientHeight || 440
+      const w = container.clientWidth || 720
+      const h = container.clientHeight || 500
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
     })
     resizeObserver.observe(container)
 
+    const clock = new THREE.Clock()
+    const projVec = new THREE.Vector3()
     let frameId = 0
+    let labelTick = 0
+
     function animate() {
       frameId = requestAnimationFrame(animate)
+      const delta = Math.min(clock.getDelta(), 0.05)
+      const elapsed = clock.elapsedTime
+      const { exploded: isExploded, selectedFloor: activeFloor } = stateRef.current
+
+      // Smooth vertical floor separation & floor isolation visibility
+      for (const fg of built.floorGroups) {
+        const { baseY, floorIndex, floorNumber } = fg.userData
+        const targetY = baseY + (isExploded ? floorIndex * EXPLODE_GAP : 0)
+        if (reducedMotion) {
+          fg.position.y = targetY
+        } else {
+          fg.position.y += (targetY - fg.position.y) * Math.min(1, delta * 8)
+        }
+        fg.visible = activeFloor === 'ALL' || Number(activeFloor) === floorNumber
+      }
+
+      markers.updatePulse(elapsed, reducedMotion)
+      ctrl.update(delta)
       controls.update()
       renderer.render(scene, camera)
+
+      // Update projected floor labels every ~6 frames when exploded
+      labelTick++
+      if (labelTick % 6 === 0) {
+        if (isExploded) {
+          const w = container.clientWidth || 720
+          const h = container.clientHeight || 500
+          const nextLabels = built.floorGroups
+            .filter((fg) => fg.visible)
+            .map((fg) => {
+              projVec.set(-built.dimensions.buildingW / 2 - 0.8, fg.position.y + 0.9, 0)
+              projVec.project(camera)
+              return {
+                floorNumber: fg.userData.floorNumber,
+                x: (projVec.x * 0.5 + 0.5) * w,
+                y: (-projVec.y * 0.5 + 0.5) * h,
+                visible: projVec.z < 1,
+              }
+            })
+          setFloorLabels(nextLabels)
+        } else {
+          setFloorLabels((prev) => (prev.length === 0 ? prev : []))
+        }
+      }
     }
     animate()
 
@@ -260,16 +249,37 @@ function BuildingCanvas({
       resizeObserver.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      controllerRef.current = null
+      sceneRef.current = null
+      markers.dispose()
+      built.dispose()
+      matKit.dispose()
       controls.dispose()
       renderer.dispose()
     }
-  }, [units, maintenance, selectedFloor, selectedUnitId, viewMode, webglError])
+  }, [units, maintenance, filterMode, layers, selectedUnitId, webglError])
 
   if (webglError) {
     return <p className="alert-banner alert-error">{webglError}</p>
   }
 
-  return <div className="twin-canvas-wrap" ref={containerRef} aria-label="Interactive 3D property twin" />
+  return (
+    <div className="twin-viewport-shell">
+      <div className="twin-canvas-wrap" ref={containerRef} aria-label="Interactive 3D property twin" />
+      {floorLabels.map(
+        (lbl) =>
+          lbl.visible && (
+            <span
+              className="twin-floor-tag"
+              key={lbl.floorNumber}
+              style={{ transform: `translate(${lbl.x}px, ${lbl.y}px)` }}
+            >
+              Floor {lbl.floorNumber}
+            </span>
+          ),
+      )}
+    </div>
+  )
 }
 
 export default BuildingCanvas

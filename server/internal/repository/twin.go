@@ -18,6 +18,7 @@ func (m *MySQL) GetPropertyTwin(ctx context.Context, propertyID string, user dom
 		u.id, u.unit_number, u.floor_number, u.bedrooms, u.bathrooms, u.monthly_rent_cents, u.status,
 		COALESCE(tu.id, '') AS tenant_id,
 		COALESCE(tu.full_name, '') AS tenant_name,
+		COALESCE(l.move_in_status, '') AS lease_status,
 		COALESCE((SELECT rp.status FROM rent_payments rp WHERE rp.unit_id = u.id ORDER BY rp.due_date DESC LIMIT 1), 'NONE') AS rent_status,
 		(SELECT COUNT(*) FROM maintenance_requests mr WHERE mr.unit_id = u.id AND mr.status IN ('OPEN', 'IN_PROGRESS')) AS open_maint,
 		COALESCE((SELECT i.overall_rating FROM inspections i WHERE i.unit_id = u.id ORDER BY i.inspected_at DESC LIMIT 1), '') AS last_rating
@@ -34,15 +35,16 @@ func (m *MySQL) GetPropertyTwin(ctx context.Context, propertyID string, user dom
 	units := []domain.TwinUnit{}
 	for rows.Next() {
 		var u domain.TwinUnit
-		var tenantID, tenantName, lastRating string
+		var tenantID, tenantName, leaseStatus, lastRating string
 		if err := rows.Scan(
 			&u.ID, &u.UnitNumber, &u.FloorNumber, &u.Bedrooms, &u.Bathrooms, &u.MonthlyRentCents, &u.Status,
-			&tenantID, &tenantName, &u.RentStatus, &u.OpenMaintenanceCount, &lastRating,
+			&tenantID, &tenantName, &leaseStatus, &u.RentStatus, &u.OpenMaintenanceCount, &lastRating,
 		); err != nil {
 			return domain.PropertyTwin{}, err
 		}
 		if user.Role == domain.RoleOwner || tenantID == user.ID {
 			u.TenantName = tenantName
+			u.LeaseStatus = leaseStatus
 		} else {
 			u.RentStatus = "PRIVATE"
 		}
@@ -62,11 +64,16 @@ func (m *MySQL) GetPropertyTwin(ctx context.Context, propertyID string, user dom
 	if err != nil {
 		return domain.PropertyTwin{}, err
 	}
+	inspections, err := m.ListInspections(ctx, user.ID, user.Role, propertyID)
+	if err != nil {
+		return domain.PropertyTwin{}, err
+	}
 
 	return domain.PropertyTwin{
 		Property:    detail.Property,
 		Units:       units,
 		Maintenance: maint,
+		Inspections: inspections,
 		Procedural:  true,
 	}, nil
 }
