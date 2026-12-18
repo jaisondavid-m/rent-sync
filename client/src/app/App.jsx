@@ -3,6 +3,7 @@ import './App.css'
 import AuthPage from '../features/auth/AuthPage.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
 import PropertiesPage from '../features/properties/PropertiesPage.jsx'
+import TenantsPage from '../features/tenants/TenantsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
@@ -97,6 +98,8 @@ function AuthenticatedDashboard() {
         <main className="main-content" id="overview">
           {currentView === 'properties' ? (
             <PropertiesPage user={user} initialPropertyId={selectedPropertyId} />
+          ) : currentView === 'tenants' ? (
+            <TenantsPage user={user} />
           ) : (
             <DashboardPage user={user} onNavigate={setCurrentView} />
           )}

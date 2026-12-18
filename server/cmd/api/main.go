@@ -56,6 +56,7 @@ func run() error {
 
 	auth := service.NewAuth(store, mailer, cfg.DebugMode)
 	properties := service.NewPropertyService(store)
+	tenants := service.NewTenantService(store)
 	server := &http.Server{
 		Addr: cfg.Address,
 		Handler: authhttp.New(
@@ -64,6 +65,7 @@ func run() error {
 			cfg.CookieSecure,
 			authhttp.WithTrustProxy(cfg.TrustProxy),
 			authhttp.WithPropertyService(properties),
+			authhttp.WithTenantService(tenants),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

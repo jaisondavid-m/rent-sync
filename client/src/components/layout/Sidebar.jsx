@@ -3,6 +3,7 @@ function Sidebar({ role, currentView, onNavigate }) {
   const items = [
     { id: 'overview', icon: '⌂', label: 'Overview' },
     { id: 'properties', icon: '▦', label: 'Properties' },
+    { id: 'tenants', icon: '♙', label: isOwner ? 'Tenants' : 'My Rental' },
   ]
 
   return (
