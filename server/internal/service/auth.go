@@ -195,6 +195,9 @@ func (a *Auth) Login(ctx context.Context, email, password string) (LoginResult, 
 		ExpiresAt: expires,
 	}
 	if err := a.store.CreateSession(ctx, session, now); err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return LoginResult{}, ErrAccountUnavailable
+		}
 		return LoginResult{}, err
 	}
 	return LoginResult{User: user, Session: rawSession, CSRFToken: csrfToken, ExpiresAt: expires}, nil

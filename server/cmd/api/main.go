@@ -50,7 +50,7 @@ func run() error {
 	auth := service.NewAuth(store, mailer, cfg.DebugMode)
 	server := &http.Server{
 		Addr:              cfg.Address,
-		Handler:           authhttp.New(auth, cfg.FrontendOrigin, cfg.CookieSecure),
+		Handler:           authhttp.New(auth, cfg.FrontendOrigin, cfg.CookieSecure, authhttp.WithTrustProxy(cfg.TrustProxy)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      20 * time.Second,
