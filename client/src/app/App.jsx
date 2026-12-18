@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import './App.css'
 import AuthPage from '../features/auth/AuthPage.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
@@ -6,11 +6,12 @@ import PropertiesPage from '../features/properties/PropertiesPage.jsx'
 import TenantsPage from '../features/tenants/TenantsPage.jsx'
 import MaintenancePage from '../features/maintenance/MaintenancePage.jsx'
 import PaymentsPage from '../features/payments/PaymentsPage.jsx'
-import PropertyTwinPage from '../features/property3d/PropertyTwinPage.jsx'
 import InspectionsPage from '../features/inspections/InspectionsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
+
+const PropertyTwinPage = lazy(() => import('../features/property3d/PropertyTwinPage.jsx'))
 
 function App() {
   const page = {
@@ -118,7 +119,9 @@ function AuthenticatedDashboard() {
           ) : currentView === 'inspections' ? (
             <InspectionsPage user={user} />
           ) : currentView === 'twin3d' ? (
-            <PropertyTwinPage initialPropertyId={selectedPropertyId} />
+            <Suspense fallback={<section className="panel"><p className="muted-copy">Loading 3D Property Twin…</p></section>}>
+              <PropertyTwinPage initialPropertyId={selectedPropertyId} />
+            </Suspense>
           ) : (
             <DashboardPage
               user={user}
