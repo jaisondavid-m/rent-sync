@@ -6,6 +6,7 @@ import PropertiesPage from '../features/properties/PropertiesPage.jsx'
 import TenantsPage from '../features/tenants/TenantsPage.jsx'
 import MaintenancePage from '../features/maintenance/MaintenancePage.jsx'
 import PaymentsPage from '../features/payments/PaymentsPage.jsx'
+import PropertyTwinPage from '../features/property3d/PropertyTwinPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
@@ -99,15 +100,31 @@ function AuthenticatedDashboard() {
         {error ? <p className="dashboard-error" role="alert">{error}</p> : null}
         <main className="main-content" id="overview">
           {currentView === 'properties' ? (
-            <PropertiesPage user={user} initialPropertyId={selectedPropertyId} />
+            <PropertiesPage
+              user={user}
+              initialPropertyId={selectedPropertyId}
+              onOpenProperty3D={(propId) => {
+                setSelectedPropertyId(propId)
+                setCurrentView('twin3d')
+              }}
+            />
           ) : currentView === 'tenants' ? (
             <TenantsPage user={user} />
           ) : currentView === 'maintenance' ? (
             <MaintenancePage user={user} />
           ) : currentView === 'payments' ? (
             <PaymentsPage user={user} />
+          ) : currentView === 'twin3d' ? (
+            <PropertyTwinPage initialPropertyId={selectedPropertyId} />
           ) : (
-            <DashboardPage user={user} onNavigate={setCurrentView} />
+            <DashboardPage
+              user={user}
+              onNavigate={setCurrentView}
+              onOpenProperty3D={(propId) => {
+                setSelectedPropertyId(propId)
+                setCurrentView('twin3d')
+              }}
+            />
           )}
         </main>
       </div>

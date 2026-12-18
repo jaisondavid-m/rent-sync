@@ -798,3 +798,120 @@
     grid-template-columns: 1fr;
   }
 }
+
+.twin-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.twin-canvas-wrap {
+  width: 100%;
+  height: 440px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: #f2f5f2;
+}
+
+.twin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.twin-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.inspector-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border-soft);
+}
+
+.inspector-meta dt {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+
+.inspector-meta dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.floor-grid-fallback {
+  display: grid;
+  gap: 12px;
+}
+
+.floor-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border-soft);
+}
+
+.floor-row-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.floor-units-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 8px;
+}
+
+.unit-tile {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.unit-tile.is-selected {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 2px rgb(54 128 81 / 20%);
+}
+
+@media (max-width: 980px) {
+  .twin-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .twin-canvas-wrap {
+    height: 340px;
+  }
+}
