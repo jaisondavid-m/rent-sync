@@ -41,6 +41,7 @@ type Handler struct {
 	maintenance    *service.MaintenanceService
 	payments       *service.PaymentService
 	dashboard      DashboardStore
+	twin           TwinStore
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -84,6 +85,12 @@ func WithDashboardStore(dashboard DashboardStore) Option {
 	}
 }
 
+func WithTwinStore(twin TwinStore) Option {
+	return func(h *Handler) {
+		h.twin = twin
+	}
+}
+
 func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
 	for _, opt := range opts {
@@ -105,6 +112,7 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("GET /api/v1/properties", h.requireUser(http.HandlerFunc(h.listProperties)))
 	mux.Handle("POST /api/v1/properties", h.requireUser(http.HandlerFunc(h.createPropertyV2)))
 	mux.Handle("GET /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.getProperty)))
+	mux.Handle("GET /api/v1/properties/{propertyID}/twin", h.requireUser(http.HandlerFunc(h.getPropertyTwin)))
 	mux.Handle("PATCH /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.updateProperty)))
 	mux.Handle("DELETE /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.deleteProperty)))
 	mux.Handle("POST /api/v1/properties/{propertyID}/units", h.requireUser(http.HandlerFunc(h.createUnit)))
