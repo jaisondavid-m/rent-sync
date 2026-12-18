@@ -38,10 +38,24 @@ type Handler struct {
 	auth           AuthService
 	frontendOrigin string
 	cookieSecure   bool
+	trustProxy     bool
 }
 
-func New(auth AuthService, frontendOrigin string, cookieSecure bool) http.Handler {
+type Option func(*Handler)
+
+func WithTrustProxy(trust bool) Option {
+	return func(h *Handler) {
+		h.trustProxy = trust
+	}
+}
+
+func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(h)
+		}
+	}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/v1/auth/csrf", h.csrf)
@@ -125,7 +139,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "register", clientIP(r), "", 5, 15*time.Minute)
+	allowed, err := h.auth.Allow(r.Context(), "register", h.clientIP(r), "", 5, 15*time.Minute)
 	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
 		return
 	}
@@ -151,7 +165,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "login", clientIP(r), request.Email, 10, 15*time.Minute)
+	allowed, err := h.auth.Allow(r.Context(), "login", h.clientIP(r), request.Email, 10, 15*time.Minute)
 	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
 		return
 	}
@@ -194,7 +208,7 @@ func (h *Handler) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "verify-email", clientIP(r), "", 10, 15*time.Minute)
+	allowed, err := h.auth.Allow(r.Context(), "verify-email", h.clientIP(r), "", 10, 15*time.Minute)
 	if !rateLimitResult(w, allowed, err, 15*time.Minute) {
 		return
 	}
@@ -212,7 +226,7 @@ func (h *Handler) resendVerification(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "resend-verification", clientIP(r), request.Email, 5, time.Hour)
+	allowed, err := h.auth.Allow(r.Context(), "resend-verification", h.clientIP(r), request.Email, 5, time.Hour)
 	if !rateLimitResult(w, allowed, err, time.Hour) {
 		return
 	}
@@ -232,7 +246,7 @@ func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "forgot-password", clientIP(r), request.Email, 5, time.Hour)
+	allowed, err := h.auth.Allow(r.Context(), "forgot-password", h.clientIP(r), request.Email, 5, time.Hour)
 	if !rateLimitResult(w, allowed, err, time.Hour) {
 		return
 	}
@@ -254,7 +268,7 @@ func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &request) {
 		return
 	}
-	allowed, err := h.auth.Allow(r.Context(), "reset-password", clientIP(r), "", 10, time.Hour)
+	allowed, err := h.auth.Allow(r.Context(), "reset-password", h.clientIP(r), "", 10, time.Hour)
 	if !rateLimitResult(w, allowed, err, time.Hour) {
 		return
 	}
@@ -390,7 +404,22 @@ func rateLimitResult(w http.ResponseWriter, allowed bool, err error, window time
 	return true
 }
 
-func clientIP(r *http.Request) string {
+func (h *Handler) clientIP(r *http.Request) string {
+	if h.trustProxy {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			if first, _, ok := strings.Cut(xff, ","); ok {
+				xff = first
+			}
+			if ip := net.ParseIP(strings.TrimSpace(xff)); ip != nil {
+				return ip.String()
+			}
+		}
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			if ip := net.ParseIP(xri); ip != nil {
+				return ip.String()
+			}
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil {
 		return host
@@ -424,7 +453,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrForbidden):
 		writeError(w, http.StatusForbidden, "You are not allowed to perform this action.")
 	case errors.Is(err, domain.ErrNotFound):
-		writeError(w, http.StatusUnauthorized, "Please sign in to continue.")
+		writeError(w, http.StatusNotFound, "The requested resource was not found.")
 	default:
 		log.Printf("request failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")

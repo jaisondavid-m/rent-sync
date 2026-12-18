@@ -44,7 +44,7 @@ func CORS(frontendOrigin string) func(http.Handler) http.Handler {
 					writeError(w, http.StatusForbidden, "Request origin is not allowed.")
 					return
 				}
-				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token")
 				w.Header().Set("Access-Control-Max-Age", "600")
 				w.WriteHeader(http.StatusNoContent)
@@ -55,11 +55,15 @@ func CORS(frontendOrigin string) func(http.Handler) http.Handler {
 	}
 }
 
+func isSafeMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+}
+
 func CSRFMiddleware(auth SessionSecurity, frontendOrigin, sessionCookieName, csrfCookieName string) func(http.Handler) http.Handler {
 	frontendOrigin = strings.TrimRight(frontendOrigin, "/")
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost {
+			if isSafeMethod(r.Method) {
 				next.ServeHTTP(w, r)
 				return
 			}

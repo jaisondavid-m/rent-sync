@@ -116,3 +116,11 @@ func TestMeDoesNotTrustClientSuppliedIdentity(t *testing.T) {
 		t.Fatalf("unexpected response: %v", payload)
 	}
 }
+
+func TestWriteServiceErrorMapsNotFoundTo404(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writeServiceError(recorder, domain.ErrNotFound)
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("ErrNotFound status = %d, want 404", recorder.Code)
+	}
+}
