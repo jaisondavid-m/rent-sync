@@ -40,6 +40,7 @@ type Handler struct {
 	tenants        *service.TenantService
 	maintenance    *service.MaintenanceService
 	payments       *service.PaymentService
+	dashboard      DashboardStore
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -74,6 +75,12 @@ func WithMaintenanceService(maintenance *service.MaintenanceService) Option {
 func WithPaymentService(payments *service.PaymentService) Option {
 	return func(h *Handler) {
 		h.payments = payments
+	}
+}
+
+func WithDashboardStore(dashboard DashboardStore) Option {
+	return func(h *Handler) {
+		h.dashboard = dashboard
 	}
 }
 
@@ -115,6 +122,7 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("GET /api/v1/payments", h.requireUser(http.HandlerFunc(h.listPayments)))
 	mux.Handle("POST /api/v1/payments", h.requireUser(http.HandlerFunc(h.createPaymentCharge)))
 	mux.Handle("PATCH /api/v1/payments/{paymentID}", h.requireUser(http.HandlerFunc(h.recordPayment)))
+	mux.Handle("GET /api/v1/dashboard", h.requireUser(http.HandlerFunc(h.getDashboard)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
