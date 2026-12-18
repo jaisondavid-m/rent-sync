@@ -1,15 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 import BuildingCanvas from './BuildingCanvas.jsx'
 
-function PropertyTwinPage({ initialPropertyId = null }) {
+const FLOOR_LABELS = {
+  1: 'Ground / 1st Floor',
+  2: '2nd Floor',
+  3: '3rd Floor',
+}
+
+function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
+  const explorerRef = useRef(null)
   const [properties, setProperties] = useState([])
   const [selectedPropertyId, setSelectedPropertyId] = useState(initialPropertyId || '')
   const [twin, setTwin] = useState(null)
   const [selectedFloor, setSelectedFloor] = useState('ALL')
   const [selectedUnitId, setSelectedUnitId] = useState('')
-  const [viewMode, setViewMode] = useState('occupancy')
+  const [selectedMaintId, setSelectedMaintId] = useState('')
+  const [filterMode, setFilterMode] = useState('occupancy')
+  const [exploded, setExploded] = useState(false)
   const [renderMode, setRenderMode] = useState('3d')
+  const [cameraPreset, setCameraPreset] = useState('isometric')
+  const [cameraTrigger, setCameraTrigger] = useState(0)
+  const [layers, setLayers] = useState({
+    exterior: true,
+    interiors: true,
+    markers: true,
+    landscaping: true,
+  })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -17,7 +34,7 @@ function PropertyTwinPage({ initialPropertyId = null }) {
   const [submitting, setSubmitting] = useState(false)
 
   const [maintForm, setMaintForm] = useState({
-    roomLocation: 'Kitchen',
+    roomLocation: 'Bathroom',
     category: 'PLUMBING',
     priority: 'HIGH',
     title: '',
@@ -64,11 +81,8 @@ function PropertyTwinPage({ initialPropertyId = null }) {
         if (!active) return
         setTwin(data)
         setSelectedFloor('ALL')
-        if (data.units?.length > 0) {
-          setSelectedUnitId(data.units[0].id)
-        } else {
-          setSelectedUnitId('')
-        }
+        setSelectedUnitId('')
+        setSelectedMaintId('')
       })
       .catch((err) => {
         if (active) setError(err.message)
@@ -78,9 +92,17 @@ function PropertyTwinPage({ initialPropertyId = null }) {
     }
   }, [selectedPropertyId])
 
-  const floors = useMemo(() => {
-    const set = new Set((twin?.units || []).map((u) => u.floorNumber))
-    return Array.from(set).sort((a, b) => a - b)
+  const floorsSummary = useMemo(() => {
+    const map = new Map()
+    for (const u of twin?.units || []) {
+      const fl = u.floorNumber || 1
+      if (!map.has(fl)) map.set(fl, { floor: fl, total: 0, occupied: 0, issues: 0 })
+      const entry = map.get(fl)
+      entry.total++
+      if (u.status === 'OCCUPIED') entry.occupied++
+      entry.issues += u.openMaintenanceCount || 0
+    }
+    return Array.from(map.values()).sort((a, b) => a.floor - b.floor)
   }, [twin])
 
   const selectedUnit = useMemo(
@@ -92,6 +114,40 @@ function PropertyTwinPage({ initialPropertyId = null }) {
     () => (twin?.maintenance || []).filter((m) => m.unitId === selectedUnitId),
     [twin, selectedUnitId],
   )
+
+  const unitInspection = useMemo(() => {
+    if (!selectedUnitId) return null
+    return (twin?.inspections || []).find((ins) => ins.unitId === selectedUnitId) || null
+  }, [twin, selectedUnitId])
+
+  const propertyOccupancyPct = useMemo(() => {
+    const units = twin?.units || []
+    if (units.length === 0) return 0
+    const occ = units.filter((u) => u.status === 'OCCUPIED').length
+    return Math.round((occ / units.length) * 100)
+  }, [twin])
+
+  function triggerCamera(preset) {
+    setCameraPreset(preset)
+    setCameraTrigger((n) => n + 1)
+  }
+
+  function resetOverview() {
+    setSelectedUnitId('')
+    setSelectedMaintId('')
+    setSelectedFloor('ALL')
+    triggerCamera('isometric')
+  }
+
+  function toggleFullscreen() {
+    const el = explorerRef.current
+    if (!el) return
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.()
+    } else {
+      el.requestFullscreen?.()
+    }
+  }
 
   async function handleQuickMaintenance(event) {
     event.preventDefault()
@@ -124,95 +180,178 @@ function PropertyTwinPage({ initialPropertyId = null }) {
   }
 
   return (
-    <div className="page-stack">
-      <section className="page-heading">
-        <div>
-          <p className="eyebrow">Spatial Property Intelligence</p>
-          <h1>3D Property Twin</h1>
-          <p>Procedural architectural twin connected to live unit, rent, and maintenance data.</p>
+    <div className="twin-explorer-root" ref={explorerRef}>
+      {/* HEADER */}
+      <header className="twin-header panel">
+        <div className="twin-header-main">
+          <div>
+            <p className="eyebrow">Spatial Property Intelligence · Procedural Architectural Twin</p>
+            <div className="action-row">
+              <h1>{twin?.property?.name || '3D Property Twin'}</h1>
+              {twin?.property ? (
+                <span className="badge-neutral">{twin.property.propertyType.replace('_', ' ')}</span>
+              ) : null}
+            </div>
+            <p className="muted-copy">{twin?.property?.address || 'Select a property to inspect'}</p>
+          </div>
+
+          <div className="twin-header-stats">
+            {twin?.property ? (
+              <>
+                <div className="twin-stat-chip">
+                  <span>Floors</span>
+                  <strong>{twin.property.floors}</strong>
+                </div>
+                <div className="twin-stat-chip">
+                  <span>Units</span>
+                  <strong>{twin.units?.length || 0}</strong>
+                </div>
+                <div className="twin-stat-chip">
+                  <span>Occupancy</span>
+                  <strong>{propertyOccupancyPct}%</strong>
+                </div>
+              </>
+            ) : null}
+            <select
+              aria-label="Select property"
+              className="inline-select"
+              value={selectedPropertyId}
+              onChange={(e) => setSelectedPropertyId(e.target.value)}
+            >
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+            {onClose ? (
+              <button className="btn-secondary btn-sm" onClick={onClose} type="button">
+                Close
+              </button>
+            ) : null}
+          </div>
         </div>
-        <div className="action-row">
-          <select
-            aria-label="Select property"
-            className="inline-select"
-            value={selectedPropertyId}
-            onChange={(e) => setSelectedPropertyId(e.target.value)}
-          >
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <button
-            className="btn-secondary btn-sm"
-            onClick={() => setRenderMode((m) => (m === '3d' ? '2d' : '3d'))}
-            type="button"
-          >
-            {renderMode === '3d' ? '2D Floor Grid' : '3D View'}
-          </button>
-        </div>
-      </section>
+      </header>
 
       {error ? <p className="alert-banner alert-error" role="alert">{error}</p> : null}
       {notice ? <p className="alert-banner alert-success" role="status">{notice}</p> : null}
 
       {loading ? (
-        <section className="panel"><p className="muted-copy">Loading spatial twin…</p></section>
+        <section className="panel"><p className="muted-copy">Loading architectural twin…</p></section>
       ) : !twin ? (
         <section className="panel empty-state">
           <h2>No property available</h2>
           <p>Create or join a property to explore its interactive 3D twin.</p>
         </section>
       ) : (
-        <div className="twin-layout">
-          <section className="panel twin-stage-panel">
-            <div className="panel-heading">
-              <div>
-                <h2>{twin.property.name}</h2>
-                <p>Procedural 3D representation · Drag to orbit, scroll to zoom, click any unit or pin</p>
-              </div>
-              <div className="action-row">
-                <select
-                  aria-label="Color mode"
-                  className="inline-select"
-                  value={viewMode}
-                  onChange={(e) => setViewMode(e.target.value)}
+        <div className="twin-workspace">
+          {/* LEFT TOOLBAR: FLOOR EXPLORER, LAYERS, FILTERS */}
+          <aside className="panel twin-left-panel" aria-label="Floor and layer controls">
+            <div className="twin-sidebar-section">
+              <h3>Floor Explorer</h3>
+              <div className="floor-nav-list">
+                <button
+                  className={`floor-nav-item ${selectedFloor === 'ALL' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setSelectedFloor('ALL')
+                    setSelectedUnitId('')
+                    triggerCamera('isometric')
+                  }}
+                  type="button"
                 >
-                  <option value="occupancy">Occupancy & Rent</option>
-                  <option value="condition">Condition & Issues</option>
-                </select>
-                <select
-                  aria-label="Filter by floor"
-                  className="inline-select"
-                  value={selectedFloor}
-                  onChange={(e) => setSelectedFloor(e.target.value)}
-                >
-                  <option value="ALL">All floors</option>
-                  {floors.map((f) => (
-                    <option key={f} value={String(f)}>Floor {f}</option>
-                  ))}
-                </select>
+                  <span>Building Overview</span>
+                  <span className="muted-copy">{twin.units?.length || 0} units</span>
+                </button>
+                {floorsSummary.map((fl) => (
+                  <button
+                    className={`floor-nav-item ${String(selectedFloor) === String(fl.floor) ? 'is-active' : ''}`}
+                    key={fl.floor}
+                    onClick={() => {
+                      setSelectedFloor(String(fl.floor))
+                      setSelectedUnitId('')
+                    }}
+                    type="button"
+                  >
+                    <span>{FLOOR_LABELS[fl.floor] || `Floor ${fl.floor}`}</span>
+                    <span className="muted-copy">
+                      {fl.occupied}/{fl.total} occ{fl.issues > 0 ? ` · ${fl.issues} issue` : ''}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
 
+            <div className="twin-sidebar-section">
+              <h3>Visualization Mode</h3>
+              <div className="filter-pill-stack">
+                {[
+                  { id: 'occupancy', label: 'Occupancy & Rent' },
+                  { id: 'maintenance', label: 'Maintenance Load' },
+                  { id: 'inspection', label: 'Inspection Condition' },
+                ].map((m) => (
+                  <button
+                    className={`filter-pill ${filterMode === m.id ? 'is-active' : ''}`}
+                    key={m.id}
+                    onClick={() => setFilterMode(m.id)}
+                    type="button"
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="twin-sidebar-section">
+              <h3>Architectural Layers</h3>
+              <div className="layer-toggle-list">
+                {[
+                  { key: 'exterior', label: 'Exterior Walls & Glass' },
+                  { key: 'interiors', label: 'Room Partitions & Layout' },
+                  { key: 'markers', label: 'Maintenance Pins' },
+                  { key: 'landscaping', label: 'Site & Landscaping' },
+                ].map(({ key, label }) => (
+                  <label className="layer-checkbox" key={key}>
+                    <input
+                      type="checkbox"
+                      checked={layers[key]}
+                      onChange={(e) => setLayers((prev) => ({ ...prev, [key]: e.target.checked }))}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </aside>
+
+          {/* CENTER 3D VIEWPORT */}
+          <section className="panel twin-stage-panel">
             {renderMode === '3d' ? (
               <BuildingCanvas
                 units={twin.units || []}
                 maintenance={twin.maintenance || []}
                 selectedFloor={selectedFloor}
                 selectedUnitId={selectedUnitId}
-                viewMode={viewMode}
-                onSelectUnit={(id) => setSelectedUnitId(id)}
+                filterMode={filterMode}
+                exploded={exploded}
+                layers={layers}
+                cameraPreset={cameraPreset}
+                cameraTrigger={cameraTrigger}
+                onSelectUnit={(id) => {
+                  setSelectedUnitId(id)
+                  setSelectedMaintId('')
+                }}
+                onSelectMaintenance={(req) => {
+                  setSelectedMaintId(req.id)
+                }}
               />
             ) : (
               <div className="floor-grid-fallback">
-                {floors
-                  .filter((f) => selectedFloor === 'ALL' || Number(selectedFloor) === f)
-                  .map((floorNum) => (
-                    <div className="floor-row" key={floorNum}>
-                      <span className="floor-row-label">Floor {floorNum}</span>
+                {floorsSummary
+                  .filter((f) => selectedFloor === 'ALL' || Number(selectedFloor) === f.floor)
+                  .map((fl) => (
+                    <div className="floor-row" key={fl.floor}>
+                      <span className="floor-row-label">{FLOOR_LABELS[fl.floor] || `Floor ${fl.floor}`}</span>
                       <div className="floor-units-row">
                         {(twin.units || [])
-                          .filter((u) => u.floorNumber === floorNum)
+                          .filter((u) => u.floorNumber === fl.floor)
                           .map((u) => (
                             <button
                               key={u.id}
@@ -230,39 +369,88 @@ function PropertyTwinPage({ initialPropertyId = null }) {
               </div>
             )}
 
-            <div className="twin-legend">
-              <span><i className="legend-dot" style={{ background: '#368051' }} /> Healthy / Paid</span>
+            {/* FOOTER CONTROLS & LEGEND */}
+            <div className="twin-controls-bar">
+              <div className="action-row">
+                <button className="btn-secondary btn-sm" onClick={() => triggerCamera('isometric')} type="button">
+                  Isometric
+                </button>
+                <button className="btn-secondary btn-sm" onClick={() => triggerCamera('front')} type="button">
+                  Front
+                </button>
+                <button className="btn-secondary btn-sm" onClick={() => triggerCamera('top')} type="button">
+                  Top
+                </button>
+                <button className="btn-secondary btn-sm" onClick={resetOverview} type="button">
+                  Reset
+                </button>
+              </div>
+              <div className="action-row">
+                <button
+                  aria-pressed={exploded}
+                  className={exploded ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                  onClick={() => setExploded((v) => !v)}
+                  type="button"
+                >
+                  {exploded ? 'Collapse Floors' : 'Exploded View'}
+                </button>
+                <button
+                  className="btn-secondary btn-sm"
+                  onClick={() => setRenderMode((m) => (m === '3d' ? '2d' : '3d'))}
+                  type="button"
+                >
+                  {renderMode === '3d' ? '2D Grid' : '3D View'}
+                </button>
+                <button className="btn-secondary btn-sm" onClick={toggleFullscreen} type="button">
+                  Fullscreen
+                </button>
+              </div>
+            </div>
+
+            <div className="twin-legend" aria-label="Status and marker legend">
+              <span><i className="legend-dot" style={{ background: '#368051' }} /> Occupied / Good</span>
               <span><i className="legend-dot" style={{ background: '#d29d46' }} /> Rent Due / Fair</span>
               <span><i className="legend-dot" style={{ background: '#c24135' }} /> Overdue / Needs Repair</span>
-              <span><i className="legend-dot" style={{ background: '#9aa59d' }} /> Vacant</span>
+              <span><i className="legend-dot" style={{ background: '#8a958d' }} /> Vacant</span>
+              <span><i className="legend-diamond" /> High/Urgent Ticket Pin</span>
             </div>
           </section>
 
-          <aside className="panel twin-inspector">
+          {/* RIGHT CONTEXTUAL DETAIL PANEL */}
+          <aside className="panel twin-inspector" aria-label="Unit and property details">
             {selectedUnit ? (
               <div className="page-stack">
                 <div className="panel-heading">
                   <div>
+                    <p className="eyebrow" style={{ marginBottom: 4 }}>Unit Information</p>
                     <h2>Unit {selectedUnit.unitNumber}</h2>
                     <p>Floor {selectedUnit.floorNumber} · {selectedUnit.bedrooms} bd / {selectedUnit.bathrooms} ba</p>
                   </div>
-                  <span className={`status-pill status-${selectedUnit.status.toLowerCase()}`}>
-                    {selectedUnit.status}
-                  </span>
+                  <button className="btn-secondary btn-sm" onClick={resetOverview} type="button">
+                    Overview
+                  </button>
                 </div>
 
                 <dl className="inspector-meta">
                   <div>
+                    <dt>Occupancy</dt>
+                    <dd>{selectedUnit.status}</dd>
+                  </div>
+                  <div>
                     <dt>Tenant</dt>
-                    <dd>{selectedUnit.tenantName || (selectedUnit.status === 'OCCUPIED' ? 'Private' : 'Vacant')}</dd>
+                    <dd>{selectedUnit.tenantName || (selectedUnit.status === 'OCCUPIED' ? 'Authorized only' : 'Vacant')}</dd>
                   </div>
                   <div>
                     <dt>Monthly rent</dt>
                     <dd>{formatCurrencyCents(selectedUnit.monthlyRentCents)}</dd>
                   </div>
                   <div>
-                    <dt>Rent status</dt>
-                    <dd>{selectedUnit.rentStatus}</dd>
+                    <dt>Lease / Rent</dt>
+                    <dd>{selectedUnit.leaseStatus || '—'} · {selectedUnit.rentStatus}</dd>
+                  </div>
+                  <div>
+                    <dt>Open issues</dt>
+                    <dd>{selectedUnit.openMaintenanceCount}</dd>
                   </div>
                   <div>
                     <dt>Condition</dt>
@@ -270,83 +458,186 @@ function PropertyTwinPage({ initialPropertyId = null }) {
                   </div>
                 </dl>
 
-                <div className="panel-heading" style={{ marginBottom: 0 }}>
-                  <div>
-                    <h2>Unit issues ({unitMaintenance.length})</h2>
+                {/* MAINTENANCE SECTION */}
+                <div className="inspector-section">
+                  <div className="panel-heading" style={{ marginBottom: 8 }}>
+                    <h3>Maintenance ({unitMaintenance.length})</h3>
+                    <button
+                      className="btn-primary btn-sm"
+                      onClick={() => setShowQuickMaint((v) => !v)}
+                      type="button"
+                    >
+                      {showQuickMaint ? 'Cancel' : '+ Pin issue'}
+                    </button>
                   </div>
-                  <button
-                    className="btn-primary btn-sm"
-                    onClick={() => setShowQuickMaint((v) => !v)}
-                    type="button"
-                  >
-                    {showQuickMaint ? 'Cancel' : '+ Pin issue'}
-                  </button>
+
+                  {showQuickMaint ? (
+                    <form className="page-stack" onSubmit={handleQuickMaintenance} style={{ marginBottom: 12 }}>
+                      <label className="form-field">
+                        <span>Room / Location</span>
+                        <input
+                          required
+                          value={maintForm.roomLocation}
+                          onChange={(e) => setMaintForm((f) => ({ ...f, roomLocation: e.target.value }))}
+                        />
+                      </label>
+                      <label className="form-field">
+                        <span>Priority</span>
+                        <select
+                          value={maintForm.priority}
+                          onChange={(e) => setMaintForm((f) => ({ ...f, priority: e.target.value }))}
+                        >
+                          <option value="LOW">LOW</option>
+                          <option value="MEDIUM">MEDIUM</option>
+                          <option value="HIGH">HIGH</option>
+                          <option value="URGENT">URGENT</option>
+                        </select>
+                      </label>
+                      <label className="form-field">
+                        <span>Title</span>
+                        <input
+                          placeholder="Issue summary"
+                          required
+                          value={maintForm.title}
+                          onChange={(e) => setMaintForm((f) => ({ ...f, title: e.target.value }))}
+                        />
+                      </label>
+                      <label className="form-field">
+                        <span>Description</span>
+                        <textarea
+                          rows={2}
+                          required
+                          value={maintForm.description}
+                          onChange={(e) => setMaintForm((f) => ({ ...f, description: e.target.value }))}
+                        />
+                      </label>
+                      <button className="btn-primary btn-sm" disabled={submitting} type="submit">
+                        {submitting ? 'Pinning…' : 'Create maintenance pin'}
+                      </button>
+                    </form>
+                  ) : null}
+
+                  {unitMaintenance.length === 0 ? (
+                    <p className="muted-copy">No maintenance issues for this unit.</p>
+                  ) : (
+                    <div className="activity-list">
+                      {unitMaintenance.map((m) => (
+                        <div
+                          className={`activity-item ${selectedMaintId === m.id ? 'is-highlighted-row' : ''}`}
+                          key={m.id}
+                        >
+                          <span className={`status-pill status-${m.priority.toLowerCase()}`}>{m.priority}</span>
+                          <div className="activity-copy">
+                            <strong>{m.title}</strong>
+                            <span>
+                              {m.roomLocation} · {m.status} · {m.updatedAt ? m.updatedAt.slice(0, 10) : ''}
+                            </span>
+                            {selectedMaintId === m.id ? <span>{m.description}</span> : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {showQuickMaint ? (
-                  <form className="page-stack" onSubmit={handleQuickMaintenance}>
-                    <label className="form-field">
-                      <span>Room / Location</span>
-                      <input
-                        required
-                        value={maintForm.roomLocation}
-                        onChange={(e) => setMaintForm((f) => ({ ...f, roomLocation: e.target.value }))}
-                      />
-                    </label>
-                    <label className="form-field">
-                      <span>Priority</span>
-                      <select
-                        value={maintForm.priority}
-                        onChange={(e) => setMaintForm((f) => ({ ...f, priority: e.target.value }))}
-                      >
-                        <option value="LOW">LOW</option>
-                        <option value="MEDIUM">MEDIUM</option>
-                        <option value="HIGH">HIGH</option>
-                        <option value="URGENT">URGENT</option>
-                      </select>
-                    </label>
-                    <label className="form-field">
-                      <span>Title</span>
-                      <input
-                        placeholder="Issue title"
-                        required
-                        value={maintForm.title}
-                        onChange={(e) => setMaintForm((f) => ({ ...f, title: e.target.value }))}
-                      />
-                    </label>
-                    <label className="form-field">
-                      <span>Description</span>
-                      <textarea
-                        rows={2}
-                        required
-                        value={maintForm.description}
-                        onChange={(e) => setMaintForm((f) => ({ ...f, description: e.target.value }))}
-                      />
-                    </label>
-                    <button className="btn-primary btn-sm" disabled={submitting} type="submit">
-                      {submitting ? 'Pinning…' : 'Create maintenance pin'}
-                    </button>
-                  </form>
-                ) : null}
-
-                {unitMaintenance.length === 0 ? (
-                  <p className="muted-copy">No maintenance issues for this unit.</p>
-                ) : (
-                  <div className="activity-list">
-                    {unitMaintenance.map((m) => (
-                      <div className="activity-item" key={m.id}>
-                        <span className="activity-marker" aria-hidden="true">!</span>
-                        <div className="activity-copy">
-                          <strong>{m.title}</strong>
-                          <span>{m.roomLocation} · {m.priority} · {m.status}</span>
-                        </div>
+                {/* INSPECTION SECTION */}
+                <div className="inspector-section">
+                  <h3>Latest Inspection</h3>
+                  {unitInspection ? (
+                    <div className="page-stack" style={{ gap: 8 }}>
+                      <div className="action-row">
+                        <span className={`status-pill status-${unitInspection.overallRating.toLowerCase()}`}>
+                          {unitInspection.overallRating}
+                        </span>
+                        <strong style={{ fontSize: 12 }}>Score: {unitInspection.healthScore}/100</strong>
+                        <span className="muted-copy">{unitInspection.inspectedAt?.slice(0, 10)}</span>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      <p className="muted-copy" style={{ margin: 0 }}>{unitInspection.notes}</p>
+                      {(unitInspection.items || []).filter((i) => i.defectDetected).length > 0 ? (
+                        <div className="activity-list">
+                          {(unitInspection.items || [])
+                            .filter((i) => i.defectDetected)
+                            .map((def) => (
+                              <div className="activity-item" key={def.id}>
+                                <span className="status-pill status-needs_repair">DEFECT</span>
+                                <div className="activity-copy">
+                                  <strong>{def.roomArea}</strong>
+                                  <span>{def.notes || 'Follow-up repair recommended'}</span>
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="muted-copy">No inspection recorded for this unit yet.</p>
+                  )}
+                </div>
               </div>
             ) : (
-              <p className="muted-copy">Click any unit in the 3D building to inspect its live operational data.</p>
+              <div className="page-stack">
+                <div>
+                  <p className="eyebrow" style={{ marginBottom: 4 }}>Building Overview</p>
+                  <h2>{twin.property.name}</h2>
+                  <p className="muted-copy" style={{ marginTop: 4 }}>
+                    Click any apartment unit or maintenance marker in the 3D building to inspect live operational data.
+                  </p>
+                </div>
+
+                <div className="inspector-section">
+                  <h3>Active Maintenance ({(twin.maintenance || []).filter((m) => m.status !== 'RESOLVED' && m.status !== 'CANCELLED').length})</h3>
+                  {(twin.maintenance || []).filter((m) => m.status !== 'RESOLVED' && m.status !== 'CANCELLED').length === 0 ? (
+                    <p className="muted-copy">No open maintenance requests.</p>
+                  ) : (
+                    <div className="activity-list">
+                      {(twin.maintenance || [])
+                        .filter((m) => m.status !== 'RESOLVED' && m.status !== 'CANCELLED')
+                        .slice(0, 6)
+                        .map((m) => (
+                          <button
+                            className="notif-item"
+                            key={m.id}
+                            onClick={() => {
+                              if (m.unitId) setSelectedUnitId(m.unitId)
+                              setSelectedMaintId(m.id)
+                            }}
+                            type="button"
+                          >
+                            <strong>
+                              {m.unitNumber ? `Unit ${m.unitNumber} · ` : ''}{m.title}
+                            </strong>
+                            <span>{m.roomLocation} · {m.priority} · {m.status}</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="inspector-section">
+                  <h3>Recent Inspections ({(twin.inspections || []).length})</h3>
+                  {(twin.inspections || []).length === 0 ? (
+                    <p className="muted-copy">No inspections recorded yet.</p>
+                  ) : (
+                    <div className="activity-list">
+                      {(twin.inspections || []).slice(0, 4).map((ins) => (
+                        <button
+                          className="notif-item"
+                          key={ins.id}
+                          onClick={() => {
+                            if (ins.unitId) setSelectedUnitId(ins.unitId)
+                          }}
+                          type="button"
+                        >
+                          <strong>
+                            {ins.unitNumber ? `Unit ${ins.unitNumber}` : 'Building-wide'} · {ins.healthScore}/100
+                          </strong>
+                          <span>{ins.overallRating} · {ins.inspectedAt?.slice(0, 10)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
           </aside>
         </div>

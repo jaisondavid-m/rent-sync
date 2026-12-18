@@ -9,6 +9,7 @@ type TwinUnit struct {
 	MonthlyRentCents     int64   `json:"monthlyRentCents"`
 	Status               string  `json:"status"`
 	TenantName           string  `json:"tenantName,omitempty"`
+	LeaseStatus          string  `json:"leaseStatus,omitempty"`
 	RentStatus           string  `json:"rentStatus"`
 	OpenMaintenanceCount int     `json:"openMaintenanceCount"`
 	ConditionRating      string  `json:"conditionRating"`
@@ -18,5 +19,6 @@ type PropertyTwin struct {
 	Property    Property             `json:"property"`
 	Units       []TwinUnit           `json:"units"`
 	Maintenance []MaintenanceRequest `json:"maintenance"`
+	Inspections []Inspection         `json:"inspections"`
 	Procedural  bool                 `json:"procedural"`
 }
