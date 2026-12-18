@@ -21,6 +21,10 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
   const [renderMode, setRenderMode] = useState('3d')
   const [cameraPreset, setCameraPreset] = useState('isometric')
   const [cameraTrigger, setCameraTrigger] = useState(0)
+  const [introActive, setIntroActive] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  })
   const [layers, setLayers] = useState({
     exterior: true,
     interiors: true,
@@ -222,6 +226,15 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
+            {renderMode === '3d' ? (
+              <button
+                className="btn-secondary btn-sm"
+                onClick={() => setIntroActive(true)}
+                type="button"
+              >
+                Replay Intro
+              </button>
+            ) : null}
             {onClose ? (
               <button className="btn-secondary btn-sm" onClick={onClose} type="button">
                 Close
@@ -322,7 +335,31 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
           </aside>
 
           {/* CENTER 3D VIEWPORT */}
-          <section className="panel twin-stage-panel">
+          <section className="panel twin-stage-panel" style={{ position: 'relative' }}>
+            {renderMode === '3d' && introActive ? (
+              <div className="twin-intro-overlay" role="region" aria-label="Cinematic property presentation">
+                <div className="twin-intro-card">
+                  <p className="eyebrow" style={{ color: '#bedac2', marginBottom: 6 }}>
+                    Architectural Digital Twin · Propcare NW
+                  </p>
+                  <h2>{twin.property.name}</h2>
+                  <p>{twin.property.address}</p>
+                  <div className="twin-intro-stats">
+                    <span><strong>{twin.property.floors}</strong> Floors</span>
+                    <span><strong>{twin.units?.length || 0}</strong> Units</span>
+                    <span><strong>{propertyOccupancyPct}%</strong> Occupied</span>
+                  </div>
+                </div>
+                <button
+                  className="twin-skip-btn"
+                  onClick={() => setIntroActive(false)}
+                  type="button"
+                >
+                  Skip intro
+                </button>
+              </div>
+            ) : null}
+
             {renderMode === '3d' ? (
               <BuildingCanvas
                 units={twin.units || []}
@@ -334,9 +371,17 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
                 layers={layers}
                 cameraPreset={cameraPreset}
                 cameraTrigger={cameraTrigger}
+                introActive={introActive}
+                onIntroComplete={() => setIntroActive(false)}
                 onSelectUnit={(id) => {
                   setSelectedUnitId(id)
                   setSelectedMaintId('')
+                }}
+                onInspectUnit={(id) => {
+                  setSelectedUnitId(id)
+                  setSelectedMaintId('')
+                  setLayers((prev) => ({ ...prev, exterior: false, interiors: true }))
+                  triggerCamera('interior')
                 }}
                 onSelectMaintenance={(req) => {
                   setSelectedMaintId(req.id)
@@ -372,14 +417,30 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
             {/* FOOTER CONTROLS & LEGEND */}
             <div className="twin-controls-bar">
               <div className="action-row">
+                <button className="btn-secondary btn-sm" onClick={() => triggerCamera('aerial')} type="button">
+                  Aerial
+                </button>
                 <button className="btn-secondary btn-sm" onClick={() => triggerCamera('isometric')} type="button">
                   Isometric
                 </button>
                 <button className="btn-secondary btn-sm" onClick={() => triggerCamera('front')} type="button">
                   Front
                 </button>
+                <button className="btn-secondary btn-sm" onClick={() => triggerCamera('side')} type="button">
+                  Side
+                </button>
                 <button className="btn-secondary btn-sm" onClick={() => triggerCamera('top')} type="button">
                   Top
+                </button>
+                <button
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    setLayers((prev) => ({ ...prev, exterior: !prev.exterior, interiors: true }))
+                    if (layers.exterior) triggerCamera('interior')
+                  }}
+                  type="button"
+                >
+                  {layers.exterior ? 'Cutaway' : 'Exterior'}
                 </button>
                 <button className="btn-secondary btn-sm" onClick={resetOverview} type="button">
                   Reset
@@ -392,7 +453,7 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
                   onClick={() => setExploded((v) => !v)}
                   type="button"
                 >
-                  {exploded ? 'Collapse Floors' : 'Exploded View'}
+                  {exploded ? 'Assemble Building' : 'Exploded View'}
                 </button>
                 <button
                   className="btn-secondary btn-sm"
