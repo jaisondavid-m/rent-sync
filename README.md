@@ -67,3 +67,42 @@ docker compose up -d --build
 Then open **`http://localhost`** in your browser and click **Explore as Owner** or **Explore as Tenant**.
 
 *(Automated CI/CD deployment is ready out of the box via `Jenkinsfile`, `docker-compose.yml`, and `nginx/default.conf`.)*
+
+---
+
+## Complete Platform Capabilities
+
+### Portfolio & Property Management
+- **Multi-Property Portfolio:** Create, view, edit, and manage residential apartments, townhouses, and mixed-use buildings with live occupancy percentages and expected monthly rent rolls.
+- **Floor & Unit Architecture:** Configure building floors and auto-generate units or manage individual units (`bedrooms`, `bathrooms`, `monthly rent`, and `VACANT` / `OCCUPIED` / `MAINTENANCE` status).
+- **Safe Relationship Integrity:** Prevents accidental deletion of occupied buildings or units with active leases.
+
+### Tenant & Lease Lifecycle
+- **Single-Use Invitation Codes:** Owners generate expiring, single-use invitation codes for any property; tenants can join during sign-up or redeem a code later from **My Rental**.
+- **Unit Assignment & Leases:** Assign tenants to vacant units with lease start/end dates, monthly rent, and `PENDING_MOVE_IN` / `ACTIVE` / `MOVED_OUT` tracking.
+- **Strict Tenant Privacy:** Tenants only ever see their own assigned property, lease, statements, and maintenance tickets.
+
+### Maintenance & Communication
+- **Room-Level Issue Reporting:** Submit requests pinpointed to exact units and rooms (`Kitchen`, `Bathroom`, `Bedroom`, `Living Room`, `HVAC / Utility`, `Exterior / Common`) with categories and priorities (`LOW`, `MEDIUM`, `HIGH`, `URGENT`).
+- **Auditable Triage Workflow:** Track every status transition (`OPEN → IN_PROGRESS → RESOLVED / CANCELLED`), assign contractors/teams, record internal manager notes, and chat directly between owner and tenant on each ticket.
+- **Real-Time In-App Notifications:** Automatic alerts for new maintenance issues, status updates, payment receipts, and messages, with unread counts and one-click mark-all-read.
+
+### Rent & Financial Tracking
+- **Monthly Rent Ledger:** Generate monthly charges per active lease and track `PAID`, `DUE`, `OVERDUE`, and `PARTIALLY_PAID` balances in `₹` (INR).
+- **Verified Receipt Logging:** Record payments with method (`UPI`, `NEFT`, `BANK_TRANSFER`, `CHECK`, `CASH`) and reference codes without ever storing sensitive card or bank credentials.
+- **Reconciled Portfolio KPIs:** Dashboard totals for expected rent, collected rent, outstanding balance, and overdue amounts reconcile directly with underlying ledger records.
+
+### Property Inspections & Health Scoring
+- **Room-by-Room Checklists:** Score individual rooms (`GOOD`, `FAIR`, `NEEDS_REPAIR`) with defect notes.
+- **Transparent Health Score:** Automatically calculates a `0–100` property health score (`GOOD = 100`, `FAIR = 65`, `NEEDS_REPAIR = 25`) and can auto-create follow-up maintenance tickets for any detected defects.
+- **3D Twin Sync:** Latest inspection ratings update unit condition indicators inside the 3D Property Twin automatically.
+
+### Spatial Property Intelligence (3D Twin & Living 2D City)
+- **Cinematic 3D Architectural Twin:** Interactive building model with travertine, glass curtain walls, balconies, entrance canopy, landscaping, and 4-zone apartment interiors.
+- **Signature Exploded View & Camera Presets:** Smooth staggered vertical floor separation, floor isolation, interior cutaway, double-click unit zoom, and `Aerial` / `Isometric` / `Front` / `Side` / `Top` / `Reset` views—plus a 2D Floor Grid fallback for every device.
+- **Interactive 2D Living City Background:** Elevated isometric neighborhood with cursor parallax, clickable buildings, swaying park trees, and animated traffic that stays cleanly behind all cards for effortless readability.
+
+### Enterprise-Grade Security & Automated Delivery
+- **Zero-Trust Auth & Isolation:** Encrypted passwords, revocable database-backed sessions, strict `HttpOnly` cookies, CSRF protection on every state-changing action, and server-side ownership checks on every endpoint.
+- **Production-Ready DevOps:** Containerized Go API, React + Nginx web server, MySQL 8.0, and a declarative `Jenkinsfile` pipeline for automated testing, building, and deployment.
+
