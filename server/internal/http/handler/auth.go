@@ -37,6 +37,7 @@ type AuthService interface {
 type Handler struct {
 	auth           AuthService
 	properties     *service.PropertyService
+	tenants        *service.TenantService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -53,6 +54,12 @@ func WithTrustProxy(trust bool) Option {
 func WithPropertyService(properties *service.PropertyService) Option {
 	return func(h *Handler) {
 		h.properties = properties
+	}
+}
+
+func WithTenantService(tenants *service.TenantService) Option {
+	return func(h *Handler) {
+		h.tenants = tenants
 	}
 }
 
@@ -83,6 +90,10 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("PATCH /api/v1/properties/{propertyID}/units/{unitID}", h.requireUser(http.HandlerFunc(h.updateUnit)))
 	mux.Handle("DELETE /api/v1/properties/{propertyID}/units/{unitID}", h.requireUser(http.HandlerFunc(h.deleteUnit)))
 	mux.Handle("POST /api/v1/properties/{propertyID}/invitations", h.requireUser(http.HandlerFunc(h.createInvitation)))
+	mux.Handle("GET /api/v1/tenants", h.requireUser(http.HandlerFunc(h.listTenants)))
+	mux.Handle("POST /api/v1/invitations/redeem", h.requireUser(http.HandlerFunc(h.redeemInvitation)))
+	mux.Handle("POST /api/v1/tenants/assign", h.requireUser(http.HandlerFunc(h.assignTenant)))
+	mux.Handle("PATCH /api/v1/leases/{leaseID}", h.requireUser(http.HandlerFunc(h.updateLease)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
