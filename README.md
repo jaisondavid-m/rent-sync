@@ -3,13 +3,15 @@
 **Smart Property Management Meets Spatial Property Intelligence**  
 *Built for the Snapdragon – Global Hackathon in collaboration with Propcare NW.*
 
+![RentSync Owner Overview](docs/screenshots/owner-overview.jpg)
+
 ---
 
 ## Why RentSync?
 
-Property managers and landlords still run multi-million-dollar portfolios on scattered spreadsheets, WhatsApp threads, and disconnected rent trackers. When a tenant reports a leak, nobody can *see* where it is, how it affects the building's health, or how it ties to rent and inspections.
+Property managers and landlords still run multi-million-rupee portfolios on scattered spreadsheets, WhatsApp threads, and disconnected rent trackers. When a tenant reports a leak, nobody can *see* where it is, how it affects the building's health, or how it ties to rent and inspections.
 
-**RentSync brings every property, tenant, rupee, inspection, and repair into one calm, visual workspace—anchored by an interactive 3D Digital Twin.**
+**RentSync brings every property, tenant, rupee, inspection, and repair into one calm, visual workspace—anchored by an interactive 3D Digital Twin and a living 2D city atmosphere.**
 
 ---
 
@@ -21,12 +23,35 @@ Instead of burying managers in endless tables, RentSync turns every building int
 - **Instant Unit Inspector:** Click any apartment to see who lives there, monthly rent (`₹`), payment status, inspection score, and open repairs.
 - **Live Spatial Issue Pins:** Maintenance requests appear directly on the affected room—click a pin to open the real ticket, or pin a new issue right in 3D.
 
-### 2. Living 2D City Atmosphere
-From the moment you open RentSync, a subtle, responsive isometric cityscape moves gently with your cursor—giving the entire platform the polish of a modern real-estate experience while keeping every card and number crisp and readable.
+| Interactive 3D Building Twin | Signature Exploded Floor View |
+| :---: | :---: |
+| ![3D Building Twin](docs/screenshots/3d-twin-exterior.jpg) | ![Exploded 3D View](docs/screenshots/3d-twin-exploded.jpg) |
 
-### 3. Built for Both Sides of the Door
-- **For Property Owners & Propcare NW:** Portfolio-wide occupancy, rent collection vs. outstanding balances, room-by-room property inspections with automated health scores, and full repair triage.
-- **For Tenants:** A dedicated portal to view their home, track monthly rent statements, report maintenance issues by exact room, message their manager, and follow real-time status updates.
+---
+
+### 2. Complete Property, Maintenance, Rent & Inspection Workflows
+Every number in RentSync is live, reconciled, and role-protected:
+- **Portfolio & Units:** Multi-floor buildings (**Willow Creek Residences**, **Oakwood Family Homes**) with live occupancy tracking and unit-level management.
+- **Maintenance Triage:** Room-tagged repair requests (`OPEN → IN_PROGRESS → RESOLVED`) with full audit trails and owner-tenant messaging.
+- **Rent & Payments:** Clear financial ledger (`PAID`, `DUE`, `OVERDUE`, `PARTIALLY_PAID`) with receipt references.
+- **Property Inspections:** Room-by-room condition checklists with automated health scoring (`GOOD`, `FAIR`, `NEEDS_REPAIR`) synced directly to the 3D twin.
+
+| Properties Portfolio | Maintenance Triage |
+| :---: | :---: |
+| ![Properties Portfolio](docs/screenshots/properties-portfolio.jpg) | ![Maintenance Triage](docs/screenshots/maintenance-workflow.jpg) |
+
+| Rent & Payments Ledger | Property Inspections |
+| :---: | :---: |
+| ![Rent and Payments](docs/screenshots/rent-payments.jpg) | ![Property Inspections](docs/screenshots/inspections.jpg) |
+
+---
+
+### 3. Dedicated Tenant Portal
+Tenants get a focused, private portal to view their home, check upcoming rent statements, report maintenance issues by exact room, and track real-time repair progress.
+
+![RentSync Tenant Portal](docs/screenshots/tenant-portal.jpg)
+
+---
 
 ### 4. Zero-Friction Judge Experience
 No sign-up wall. On the login screen, click **Explore as Owner** or **Explore as Tenant** to step straight into a realistic, pre-populated portfolio featuring **Willow Creek Residences** (3 floors, 12 units) and **Oakwood Family Homes**.
