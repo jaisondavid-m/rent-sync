@@ -74,6 +74,7 @@ func run() error {
 			authhttp.WithDashboardStore(store),
 			authhttp.WithTwinStore(store),
 			authhttp.WithInspectionService(inspections),
+			authhttp.WithNotificationStore(store),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

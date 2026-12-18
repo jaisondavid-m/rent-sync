@@ -12,6 +12,8 @@ function MaintenancePage({ user }) {
   const [properties, setProperties] = useState([])
   const [units, setUnits] = useState([])
   const [selectedDetail, setSelectedDetail] = useState(null)
+  const [comments, setComments] = useState([])
+  const [commentBody, setCommentBody] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -94,8 +96,12 @@ function MaintenancePage({ user }) {
   async function openDetail(requestId) {
     setError('')
     try {
-      const data = await apiRequest(`/maintenance/${requestId}`)
+      const [data, commentData] = await Promise.all([
+        apiRequest(`/maintenance/${requestId}`),
+        apiRequest(`/maintenance/${requestId}/comments`),
+      ])
       setSelectedDetail(data)
+      setComments(commentData.comments || [])
       if (data?.request) {
         setUpdateForm({
           status: data.request.status,
@@ -104,6 +110,24 @@ function MaintenancePage({ user }) {
           isInternal: false,
         })
       }
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleAddComment(event) {
+    event.preventDefault()
+    if (!selectedDetail?.request?.id || !commentBody.trim()) return
+    setError('')
+    try {
+      const res = await apiRequest(`/maintenance/${selectedDetail.request.id}/comments`, {
+        method: 'POST',
+        body: { body: commentBody },
+      })
+      if (res?.comment) {
+        setComments((prev) => [...prev, res.comment])
+      }
+      setCommentBody('')
     } catch (err) {
       setError(err.message)
     }
@@ -465,6 +489,37 @@ function MaintenancePage({ user }) {
                 </div>
               </div>
             ))}
+          </div>
+
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--color-border-soft)' }}>
+            <h3 style={{ margin: '0 0 10px', fontSize: 13 }}>Owner–Tenant Messages ({comments.length})</h3>
+            {comments.length === 0 ? (
+              <p className="muted-copy">No messages yet. Start a conversation about this ticket.</p>
+            ) : (
+              <div className="activity-list" style={{ marginBottom: 12 }}>
+                {comments.map((c) => (
+                  <div className="activity-item" key={c.id}>
+                    <span className="activity-marker" aria-hidden="true">💬</span>
+                    <div className="activity-copy">
+                      <strong>{c.authorName} ({c.authorRole})</strong>
+                      <span>{c.body}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form className="action-row" onSubmit={handleAddComment}>
+              <input
+                aria-label="Write a message"
+                className="inline-select"
+                style={{ flex: 1 }}
+                placeholder="Write a message to the tenant/owner…"
+                required
+                value={commentBody}
+                onChange={(e) => setCommentBody(e.target.value)}
+              />
+              <button className="btn-primary btn-sm" type="submit">Send</button>
+            </form>
           </div>
         </section>
       ) : null}

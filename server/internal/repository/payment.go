@@ -172,5 +172,8 @@ func (m *MySQL) RecordPayment(ctx context.Context, ownerID, paymentID string, in
 		t := paidAtOut.Time
 		rp.PaidAt = &t
 	}
+	if err == nil && rp.TenantUserID != "" {
+		_ = m.CreateNotification(ctx, rp.TenantUserID, "PAYMENT", "Payment recorded ("+nextStatus+")", "Reference: "+input.ReferenceCode, now)
+	}
 	return rp, err
 }
