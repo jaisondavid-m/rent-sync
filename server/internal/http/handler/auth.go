@@ -43,6 +43,7 @@ type Handler struct {
 	dashboard      DashboardStore
 	twin           TwinStore
 	inspections    *service.InspectionService
+	notifications  NotificationStore
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -98,6 +99,12 @@ func WithInspectionService(inspections *service.InspectionService) Option {
 	}
 }
 
+func WithNotificationStore(notifications NotificationStore) Option {
+	return func(h *Handler) {
+		h.notifications = notifications
+	}
+}
+
 func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
 	for _, opt := range opts {
@@ -140,6 +147,11 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("GET /api/v1/dashboard", h.requireUser(http.HandlerFunc(h.getDashboard)))
 	mux.Handle("GET /api/v1/inspections", h.requireUser(http.HandlerFunc(h.listInspections)))
 	mux.Handle("POST /api/v1/inspections", h.requireUser(http.HandlerFunc(h.createInspection)))
+	mux.Handle("GET /api/v1/notifications", h.requireUser(http.HandlerFunc(h.listNotifications)))
+	mux.Handle("PATCH /api/v1/notifications/{notificationID}/read", h.requireUser(http.HandlerFunc(h.markNotificationRead)))
+	mux.Handle("POST /api/v1/notifications/read-all", h.requireUser(http.HandlerFunc(h.markAllNotificationsRead)))
+	mux.Handle("GET /api/v1/maintenance/{requestID}/comments", h.requireUser(http.HandlerFunc(h.listTicketComments)))
+	mux.Handle("POST /api/v1/maintenance/{requestID}/comments", h.requireUser(http.HandlerFunc(h.addTicketComment)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),

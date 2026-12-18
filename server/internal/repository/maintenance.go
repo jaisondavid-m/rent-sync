@@ -133,6 +133,10 @@ func (m *MySQL) CreateMaintenance(ctx context.Context, user domain.User, input s
 		return domain.MaintenanceRequest{}, err
 	}
 
+	if ownerID != user.ID {
+		_ = m.CreateNotification(ctx, ownerID, "MAINTENANCE", "New maintenance request", input.Title+" ("+input.RoomLocation+")", now)
+	}
+
 	var unitPtr *string
 	if unitArg.Valid {
 		unitPtr = &input.UnitID
@@ -290,6 +294,9 @@ func (m *MySQL) UpdateMaintenance(ctx context.Context, requestID string, user do
 
 	if err := tx.Commit(); err != nil {
 		return domain.MaintenanceRequest{}, err
+	}
+	if nextStatus != currentStatus && reporterID != user.ID {
+		_ = m.CreateNotification(ctx, reporterID, "MAINTENANCE", "Maintenance status: "+nextStatus, "Your request moved from "+currentStatus+" to "+nextStatus, now)
 	}
 	detail, err := m.GetMaintenanceDetail(ctx, requestID, user)
 	if err != nil {
