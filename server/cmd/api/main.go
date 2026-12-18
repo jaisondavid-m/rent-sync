@@ -70,6 +70,7 @@ func run() error {
 			authhttp.WithTenantService(tenants),
 			authhttp.WithMaintenanceService(maintenance),
 			authhttp.WithPaymentService(payments),
+			authhttp.WithDashboardStore(store),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
