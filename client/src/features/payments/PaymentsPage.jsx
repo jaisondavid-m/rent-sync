@@ -229,7 +229,7 @@ function PaymentsPage({ user }) {
               />
             </label>
             <label className="form-field">
-              <span>Amount (USD)</span>
+              <span>Amount (INR)</span>
               <input
                 type="number"
                 min={1}
@@ -260,7 +260,7 @@ function PaymentsPage({ user }) {
           </div>
           <form className="form-grid" onSubmit={handleRecordPayment}>
             <label className="form-field">
-              <span>Amount paid (USD)</span>
+              <span>Amount paid (INR)</span>
               <input
                 type="number"
                 min={0}

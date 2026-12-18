@@ -462,7 +462,7 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
                 />
               </label>
               <label className="form-field">
-                <span>Monthly rent (USD)</span>
+                <span>Monthly rent (INR)</span>
                 <input
                   type="number"
                   min={0}
@@ -649,7 +649,7 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
               />
             </label>
             <label className="form-field">
-              <span>Default monthly rent (USD)</span>
+              <span>Default monthly rent (INR)</span>
               <input
                 type="number"
                 min={0}

@@ -19,6 +19,7 @@ type Config struct {
 	MySQLDSN       string
 	Environment    string
 	DebugMode      bool
+	DemoMode       bool
 	TrustProxy     bool
 	MailerMode     string
 	FrontendOrigin string
@@ -66,6 +67,16 @@ func Load() (Config, error) {
 	}
 	if cfg.DebugMode && cfg.Environment != "development" {
 		return Config{}, errors.New("DEBUG_MODE=true is only allowed with APP_ENV=development")
+	}
+	if value, ok := os.LookupEnv("DEMO_MODE"); ok {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("DEMO_MODE must be a boolean: %w", err)
+		}
+		cfg.DemoMode = parsed
+	}
+	if cfg.DemoMode && cfg.Environment != "development" {
+		return Config{}, errors.New("DEMO_MODE=true is only allowed with APP_ENV=development")
 	}
 
 	if value, ok := os.LookupEnv("COOKIE_SECURE"); ok {

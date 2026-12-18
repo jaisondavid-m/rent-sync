@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { WrenchIcon } from '../../components/icons/Icons.jsx'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
@@ -161,7 +162,7 @@ function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
               <div className="activity-list">
                 {activity.map((item, idx) => (
                   <div className="activity-item" key={`${item.title}-${idx}`}>
-                    <span aria-hidden="true" className="activity-marker">⚙</span>
+                    <span aria-hidden="true" className="activity-marker"><WrenchIcon size={14} /></span>
                     <div className="activity-copy">
                       <strong>{item.title}</strong>
                       <span>{item.detail}</span>
@@ -281,7 +282,7 @@ function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
             <div className="activity-list">
               {recentMaintenance.map((mr) => (
                 <div className="activity-item" key={mr.id}>
-                  <span aria-hidden="true" className="activity-marker">⚙</span>
+                  <span aria-hidden="true" className="activity-marker"><WrenchIcon size={14} /></span>
                   <div className="activity-copy">
                     <strong>{mr.title}</strong>
                     <span>{mr.roomLocation} · {mr.status}</span>

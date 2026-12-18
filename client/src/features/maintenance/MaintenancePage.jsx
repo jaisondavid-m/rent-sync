@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { MessageIcon } from '../../components/icons/Icons.jsx'
 import { apiRequest } from '../../shared/api/client.js'
 
 const CATEGORIES = ['PLUMBING', 'ELECTRICAL', 'HVAC', 'APPLIANCE', 'STRUCTURAL', 'GENERAL']
@@ -499,7 +500,7 @@ function MaintenancePage({ user }) {
               <div className="activity-list" style={{ marginBottom: 12 }}>
                 {comments.map((c) => (
                   <div className="activity-item" key={c.id}>
-                    <span className="activity-marker" aria-hidden="true">💬</span>
+                    <span className="activity-marker" aria-hidden="true"><MessageIcon size={14} /></span>
                     <div className="activity-copy">
                       <strong>{c.authorName} ({c.authorRole})</strong>
                       <span>{c.body}</span>

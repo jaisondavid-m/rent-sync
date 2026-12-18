@@ -67,6 +67,7 @@ func run() error {
 			cfg.FrontendOrigin,
 			cfg.CookieSecure,
 			authhttp.WithTrustProxy(cfg.TrustProxy),
+			authhttp.WithDemoMode(cfg.DemoMode),
 			authhttp.WithPropertyService(properties),
 			authhttp.WithTenantService(tenants),
 			authhttp.WithMaintenanceService(maintenance),

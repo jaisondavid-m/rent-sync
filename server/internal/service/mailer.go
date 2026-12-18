@@ -75,7 +75,23 @@ func (m *SMTPMailer) send(ctx context.Context, recipient, subject, body string) 
 		return fmt.Errorf("invalid recipient address")
 	}
 	address := net.JoinHostPort(m.host, strconv.Itoa(m.port))
-	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", address)
+	dialer := &net.Dialer{Timeout: 8 * time.Second}
+	var conn net.Conn
+	if m.port == 465 {
+		tlsDialer := &tls.Dialer{
+			NetDialer: dialer,
+			Config:    &tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12},
+		}
+		conn, err = tlsDialer.DialContext(ctx, "tcp4", address)
+		if err != nil {
+			conn, err = tlsDialer.DialContext(ctx, "tcp", address)
+		}
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp4", address)
+		if err != nil {
+			conn, err = dialer.DialContext(ctx, "tcp", address)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("connect to SMTP server: %w", err)
 	}
@@ -92,11 +108,13 @@ func (m *SMTPMailer) send(ctx context.Context, recipient, subject, body string) 
 	}
 	defer client.Close()
 
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return fmt.Errorf("SMTP server does not support required STARTTLS")
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
-		return fmt.Errorf("start SMTP TLS: %w", err)
+	if m.port != 465 {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return fmt.Errorf("SMTP server does not support required STARTTLS")
+		}
+		if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("start SMTP TLS: %w", err)
+		}
 	}
 	if m.username != "" {
 		if err := client.Auth(smtp.PlainAuth("", m.username, m.password, m.host)); err != nil {

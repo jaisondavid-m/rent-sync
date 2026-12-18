@@ -1,13 +1,23 @@
+import {
+  BuildingIcon,
+  ClipboardCheckIcon,
+  CubeIcon,
+  DashboardIcon,
+  RupeeIcon,
+  UsersIcon,
+  WrenchIcon,
+} from '../icons/Icons.jsx'
+
 function Sidebar({ role, currentView, onNavigate }) {
   const isOwner = role === 'OWNER'
   const items = [
-    { id: 'overview', icon: '⌂', label: 'Overview' },
-    { id: 'properties', icon: '▦', label: 'Properties' },
-    { id: 'tenants', icon: '♙', label: isOwner ? 'Tenants' : 'My Rental' },
-    { id: 'maintenance', icon: '⚙', label: 'Maintenance' },
-    { id: 'payments', icon: '$', label: 'Payments' },
-    { id: 'inspections', icon: '✓', label: 'Inspections' },
-    { id: 'twin3d', icon: '❖', label: '3D Twin' },
+    { id: 'overview', Icon: DashboardIcon, label: 'Overview' },
+    { id: 'properties', Icon: BuildingIcon, label: 'Properties' },
+    { id: 'tenants', Icon: UsersIcon, label: isOwner ? 'Tenants' : 'My Rental' },
+    { id: 'maintenance', Icon: WrenchIcon, label: 'Maintenance' },
+    { id: 'payments', Icon: RupeeIcon, label: 'Payments' },
+    { id: 'inspections', Icon: ClipboardCheckIcon, label: 'Inspections' },
+    { id: 'twin3d', Icon: CubeIcon, label: '3D Twin' },
   ]
 
   return (
@@ -28,7 +38,7 @@ function Sidebar({ role, currentView, onNavigate }) {
 
       <p className="nav-label">Workspace</p>
       <nav className="primary-nav" aria-label="Main navigation">
-        {items.map(({ id, icon, label }) => (
+        {items.map(({ id, Icon, label }) => (
           <button
             aria-current={currentView === id ? 'page' : undefined}
             className="nav-item nav-item-button"
@@ -37,7 +47,7 @@ function Sidebar({ role, currentView, onNavigate }) {
             type="button"
           >
             <span aria-hidden="true" className="nav-icon">
-              {icon}
+              <Icon size={16} />
             </span>
             {label}
           </button>
