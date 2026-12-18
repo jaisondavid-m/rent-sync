@@ -5,6 +5,7 @@ function Sidebar({ role, currentView, onNavigate }) {
     { id: 'properties', icon: '▦', label: 'Properties' },
     { id: 'tenants', icon: '♙', label: isOwner ? 'Tenants' : 'My Rental' },
     { id: 'maintenance', icon: '⚙', label: 'Maintenance' },
+    { id: 'payments', icon: '$', label: 'Payments' },
   ]
 
   return (

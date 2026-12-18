@@ -39,6 +39,7 @@ type Handler struct {
 	properties     *service.PropertyService
 	tenants        *service.TenantService
 	maintenance    *service.MaintenanceService
+	payments       *service.PaymentService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -67,6 +68,12 @@ func WithTenantService(tenants *service.TenantService) Option {
 func WithMaintenanceService(maintenance *service.MaintenanceService) Option {
 	return func(h *Handler) {
 		h.maintenance = maintenance
+	}
+}
+
+func WithPaymentService(payments *service.PaymentService) Option {
+	return func(h *Handler) {
+		h.payments = payments
 	}
 }
 
@@ -105,6 +112,9 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("POST /api/v1/maintenance", h.requireUser(http.HandlerFunc(h.createMaintenance)))
 	mux.Handle("GET /api/v1/maintenance/{requestID}", h.requireUser(http.HandlerFunc(h.getMaintenance)))
 	mux.Handle("PATCH /api/v1/maintenance/{requestID}", h.requireUser(http.HandlerFunc(h.updateMaintenance)))
+	mux.Handle("GET /api/v1/payments", h.requireUser(http.HandlerFunc(h.listPayments)))
+	mux.Handle("POST /api/v1/payments", h.requireUser(http.HandlerFunc(h.createPaymentCharge)))
+	mux.Handle("PATCH /api/v1/payments/{paymentID}", h.requireUser(http.HandlerFunc(h.recordPayment)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
