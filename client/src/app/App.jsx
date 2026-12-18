@@ -7,6 +7,7 @@ import TenantsPage from '../features/tenants/TenantsPage.jsx'
 import MaintenancePage from '../features/maintenance/MaintenancePage.jsx'
 import PaymentsPage from '../features/payments/PaymentsPage.jsx'
 import PropertyTwinPage from '../features/property3d/PropertyTwinPage.jsx'
+import InspectionsPage from '../features/inspections/InspectionsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
@@ -114,6 +115,8 @@ function AuthenticatedDashboard() {
             <MaintenancePage user={user} />
           ) : currentView === 'payments' ? (
             <PaymentsPage user={user} />
+          ) : currentView === 'inspections' ? (
+            <InspectionsPage user={user} />
           ) : currentView === 'twin3d' ? (
             <PropertyTwinPage initialPropertyId={selectedPropertyId} />
           ) : (

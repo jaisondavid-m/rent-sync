@@ -42,6 +42,7 @@ type Handler struct {
 	payments       *service.PaymentService
 	dashboard      DashboardStore
 	twin           TwinStore
+	inspections    *service.InspectionService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -91,6 +92,12 @@ func WithTwinStore(twin TwinStore) Option {
 	}
 }
 
+func WithInspectionService(inspections *service.InspectionService) Option {
+	return func(h *Handler) {
+		h.inspections = inspections
+	}
+}
+
 func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
 	for _, opt := range opts {
@@ -131,6 +138,8 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("POST /api/v1/payments", h.requireUser(http.HandlerFunc(h.createPaymentCharge)))
 	mux.Handle("PATCH /api/v1/payments/{paymentID}", h.requireUser(http.HandlerFunc(h.recordPayment)))
 	mux.Handle("GET /api/v1/dashboard", h.requireUser(http.HandlerFunc(h.getDashboard)))
+	mux.Handle("GET /api/v1/inspections", h.requireUser(http.HandlerFunc(h.listInspections)))
+	mux.Handle("POST /api/v1/inspections", h.requireUser(http.HandlerFunc(h.createInspection)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
