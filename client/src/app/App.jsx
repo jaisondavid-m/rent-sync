@@ -9,6 +9,7 @@ import PaymentsPage from '../features/payments/PaymentsPage.jsx'
 import InspectionsPage from '../features/inspections/InspectionsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
+import InteractiveCityBackground from '../components/city/InteractiveCityBackground.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
 
 const PropertyTwinPage = lazy(() => import('../features/property3d/PropertyTwinPage.jsx'))
@@ -21,8 +22,20 @@ function App() {
     '/reset-password': 'reset-password',
   }[window.location.pathname]
 
-  if (page) return <AuthPage key={page} page={page} />
-  return <AuthenticatedDashboard />
+  if (page) {
+    return (
+      <>
+        <InteractiveCityBackground variant="auth" />
+        <AuthPage key={page} page={page} />
+      </>
+    )
+  }
+  return (
+    <>
+      <InteractiveCityBackground variant="workspace" />
+      <AuthenticatedDashboard />
+    </>
+  )
 }
 
 function AuthenticatedDashboard() {
