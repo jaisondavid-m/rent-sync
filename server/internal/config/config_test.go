@@ -33,6 +33,25 @@ func TestDevelopmentAllowsHTTPAndInsecureCookies(t *testing.T) {
 	}
 }
 
+func TestMailerModeLogOnlyAllowedInDevelopment(t *testing.T) {
+	setConfigEnvironment(t, "development", "false", "http://localhost:5173", "http://localhost:5173")
+	t.Setenv("MAILER_MODE", "log")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load development config with MAILER_MODE=log: %v", err)
+	}
+	if cfg.MailerMode != "log" {
+		t.Fatalf("MailerMode = %q, want log", cfg.MailerMode)
+	}
+
+	setConfigEnvironment(t, "production", "true", "https://app.example.com", "https://app.example.com")
+	t.Setenv("MYSQL_DSN", "user:pass@tcp(db.example.com:3306)/rent_sync?tls=true")
+	t.Setenv("MAILER_MODE", "log")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected MAILER_MODE=log in production to fail")
+	}
+}
+
 func TestDebugModeDefaultsDisabled(t *testing.T) {
 	setConfigEnvironment(t, "development", "false", "http://localhost:5173", "http://localhost:5173")
 	if err := os.Unsetenv("DEBUG_MODE"); err != nil {

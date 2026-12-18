@@ -20,6 +20,7 @@ type Config struct {
 	Environment    string
 	DebugMode      bool
 	TrustProxy     bool
+	MailerMode     string
 	FrontendOrigin string
 	CookieSecure   bool
 	SMTPHost       string
@@ -39,6 +40,7 @@ func Load() (Config, error) {
 		Address:        env("ADDR", ":8080"),
 		MySQLDSN:       strings.TrimSpace(os.Getenv("MYSQL_DSN")),
 		Environment:    env("APP_ENV", "production"),
+		MailerMode:     strings.ToLower(env("MAILER_MODE", "smtp")),
 		FrontendOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_ORIGIN")), "/"),
 		SMTPHost:       strings.TrimSpace(os.Getenv("SMTP_HOST")),
 		SMTPUsername:   strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
@@ -77,6 +79,13 @@ func Load() (Config, error) {
 		return Config{}, errors.New("COOKIE_SECURE=false is only allowed with APP_ENV=development")
 	}
 
+	if cfg.MailerMode != "smtp" && cfg.MailerMode != "log" {
+		return Config{}, errors.New("MAILER_MODE must be smtp or log")
+	}
+	if cfg.MailerMode == "log" && cfg.Environment != "development" {
+		return Config{}, errors.New("MAILER_MODE=log is only allowed with APP_ENV=development")
+	}
+
 	port, err := strconv.Atoi(env("SMTP_PORT", "587"))
 	if err != nil || port < 1 || port > 65535 {
 		return Config{}, errors.New("SMTP_PORT must be a valid TCP port")
@@ -86,11 +95,13 @@ func Load() (Config, error) {
 	if cfg.MySQLDSN == "" {
 		return Config{}, errors.New("MYSQL_DSN is required")
 	}
-	if cfg.SMTPHost == "" || cfg.SMTPFrom == "" {
-		return Config{}, errors.New("SMTP_HOST and SMTP_FROM are required")
-	}
-	if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
-		return Config{}, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
+	if cfg.MailerMode == "smtp" {
+		if cfg.SMTPHost == "" || cfg.SMTPFrom == "" {
+			return Config{}, errors.New("SMTP_HOST and SMTP_FROM are required")
+		}
+		if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
+			return Config{}, errors.New("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
+		}
 	}
 	if cfg.FrontendOrigin == "" || cfg.AppURL == "" {
 		return Config{}, errors.New("FRONTEND_ORIGIN and APP_URL are required")
@@ -104,9 +115,11 @@ func Load() (Config, error) {
 	if cfg.Environment != "development" && (!strings.HasPrefix(cfg.FrontendOrigin, "https://") || !strings.HasPrefix(cfg.AppURL, "https://")) {
 		return Config{}, errors.New("FRONTEND_ORIGIN and APP_URL must use HTTPS outside development")
 	}
-	from, err := mail.ParseAddress(cfg.SMTPFrom)
-	if err != nil || from.Address == "" || strings.ContainsAny(cfg.SMTPFrom, "\r\n") {
-		return Config{}, errors.New("SMTP_FROM must be a valid email address")
+	if cfg.MailerMode == "smtp" {
+		from, err := mail.ParseAddress(cfg.SMTPFrom)
+		if err != nil || from.Address == "" || strings.ContainsAny(cfg.SMTPFrom, "\r\n") {
+			return Config{}, errors.New("SMTP_FROM must be a valid email address")
+		}
 	}
 	if cfg.Address == "" || strings.ContainsAny(cfg.Address, "\r\n") {
 		return Config{}, errors.New("ADDR must be a valid listen address")

@@ -40,11 +40,18 @@ func run() error {
 	}
 	go cleanupExpiredAuthData(store)
 
-	mailer, err := service.NewSMTPMailer(
-		cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.AppURL,
-	)
-	if err != nil {
-		return err
+	var mailer service.Mailer
+	if cfg.MailerMode == "log" {
+		log.Printf("WARNING: MAILER_MODE=log active (development only); verification links will be logged to stdout")
+		mailer = service.NewDevLogMailer(cfg.AppURL)
+	} else {
+		smtpMailer, err := service.NewSMTPMailer(
+			cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom, cfg.AppURL,
+		)
+		if err != nil {
+			return err
+		}
+		mailer = smtpMailer
 	}
 
 	auth := service.NewAuth(store, mailer, cfg.DebugMode)
