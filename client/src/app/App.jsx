@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import './App.css'
 import AuthPage from '../features/auth/AuthPage.jsx'
 import DashboardPage from '../features/dashboard/DashboardPage.jsx'
+import PropertiesPage from '../features/properties/PropertiesPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
@@ -22,6 +23,8 @@ function AuthenticatedDashboard() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [currentView, setCurrentView] = useState('overview')
+  const [selectedPropertyId, setSelectedPropertyId] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -80,12 +83,23 @@ function AuthenticatedDashboard() {
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar
+        role={user.role}
+        currentView={currentView}
+        onNavigate={(view) => {
+          setSelectedPropertyId(null)
+          setCurrentView(view)
+        }}
+      />
       <div className="app-content">
-        <Topbar onLogout={logout} user={user} />
+        <Topbar currentView={currentView} onLogout={logout} user={user} />
         {error ? <p className="dashboard-error" role="alert">{error}</p> : null}
         <main className="main-content" id="overview">
-          <DashboardPage />
+          {currentView === 'properties' ? (
+            <PropertiesPage user={user} initialPropertyId={selectedPropertyId} />
+          ) : (
+            <DashboardPage user={user} onNavigate={setCurrentView} />
+          )}
         </main>
       </div>
     </div>
