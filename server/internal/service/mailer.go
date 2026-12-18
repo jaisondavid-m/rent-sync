@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -12,6 +13,25 @@ import (
 	"strings"
 	"time"
 )
+
+// DevLogMailer logs verification and password reset URLs in development mode instead of sending real emails.
+type DevLogMailer struct {
+	appURL string
+}
+
+func NewDevLogMailer(appURL string) *DevLogMailer {
+	return &DevLogMailer{appURL: strings.TrimRight(appURL, "/")}
+}
+
+func (m *DevLogMailer) SendVerification(_ context.Context, address, name, token string) error {
+	log.Printf("[DEV MAILER] Verification email for %s (%s): %s", safeBodyValue(name), address, VerificationURL(m.appURL, token))
+	return nil
+}
+
+func (m *DevLogMailer) SendPasswordReset(_ context.Context, address, name, token string) error {
+	log.Printf("[DEV MAILER] Password reset email for %s (%s): %s", safeBodyValue(name), address, PasswordResetURL(m.appURL, token))
+	return nil
+}
 
 type SMTPMailer struct {
 	host     string

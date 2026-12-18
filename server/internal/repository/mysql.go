@@ -62,6 +62,10 @@ func (m *MySQL) Close() error {
 	return m.db.Close()
 }
 
+func (m *MySQL) DB() *sql.DB {
+	return m.db
+}
+
 func (m *MySQL) PurgeExpired(ctx context.Context, now time.Time) error {
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
