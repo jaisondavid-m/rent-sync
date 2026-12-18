@@ -36,6 +36,7 @@ type AuthService interface {
 
 type Handler struct {
 	auth           AuthService
+	properties     *service.PropertyService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -46,6 +47,12 @@ type Option func(*Handler)
 func WithTrustProxy(trust bool) Option {
 	return func(h *Handler) {
 		h.trustProxy = trust
+	}
+}
+
+func WithPropertyService(properties *service.PropertyService) Option {
+	return func(h *Handler) {
+		h.properties = properties
 	}
 }
 
@@ -67,7 +74,14 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.HandleFunc("POST /api/v1/auth/resend-verification", h.resendVerification)
 	mux.HandleFunc("POST /api/v1/auth/forgot-password", h.forgotPassword)
 	mux.HandleFunc("POST /api/v1/auth/reset-password", h.resetPassword)
-	mux.Handle("POST /api/v1/properties", h.requireUser(http.HandlerFunc(h.createProperty)))
+	mux.Handle("GET /api/v1/properties", h.requireUser(http.HandlerFunc(h.listProperties)))
+	mux.Handle("POST /api/v1/properties", h.requireUser(http.HandlerFunc(h.createPropertyV2)))
+	mux.Handle("GET /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.getProperty)))
+	mux.Handle("PATCH /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.updateProperty)))
+	mux.Handle("DELETE /api/v1/properties/{propertyID}", h.requireUser(http.HandlerFunc(h.deleteProperty)))
+	mux.Handle("POST /api/v1/properties/{propertyID}/units", h.requireUser(http.HandlerFunc(h.createUnit)))
+	mux.Handle("PATCH /api/v1/properties/{propertyID}/units/{unitID}", h.requireUser(http.HandlerFunc(h.updateUnit)))
+	mux.Handle("DELETE /api/v1/properties/{propertyID}/units/{unitID}", h.requireUser(http.HandlerFunc(h.deleteUnit)))
 	mux.Handle("POST /api/v1/properties/{propertyID}/invitations", h.requireUser(http.HandlerFunc(h.createInvitation)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
@@ -454,6 +468,8 @@ func writeServiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "You are not allowed to perform this action.")
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, "The requested resource was not found.")
+	case errors.Is(err, domain.ErrConflict):
+		writeError(w, http.StatusConflict, "This operation conflicts with existing records.")
 	default:
 		log.Printf("request failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")

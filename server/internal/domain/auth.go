@@ -36,8 +36,35 @@ type Session struct {
 }
 
 type Property struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Address   string    `json:"address"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID                   string    `json:"id"`
+	OwnerUserID          string    `json:"ownerUserId,omitempty"`
+	Name                 string    `json:"name"`
+	Address              string    `json:"address"`
+	PropertyType         string    `json:"propertyType"`
+	Floors               int       `json:"floors"`
+	Description          string    `json:"description"`
+	TotalUnits           int       `json:"totalUnits"`
+	OccupiedUnits        int       `json:"occupiedUnits"`
+	VacantUnits          int       `json:"vacantUnits"`
+	MonthlyExpectedCents int64     `json:"monthlyExpectedCents"`
+	CreatedAt            time.Time `json:"createdAt"`
+	UpdatedAt            time.Time `json:"updatedAt"`
+}
+
+type Unit struct {
+	ID               string    `json:"id"`
+	PropertyID       string    `json:"propertyId"`
+	UnitNumber       string    `json:"unitNumber"`
+	FloorNumber      int       `json:"floorNumber"`
+	Bedrooms         int       `json:"bedrooms"`
+	Bathrooms        float64   `json:"bathrooms"`
+	MonthlyRentCents int64     `json:"monthlyRentCents"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+}
+
+type PropertyDetail struct {
+	Property Property `json:"property"`
+	Units    []Unit   `json:"units"`
 }
