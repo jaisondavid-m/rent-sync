@@ -3,10 +3,13 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { buildArchitecturalScene } from './buildingGeometry.js'
 import { createCameraController } from './cameraSystem.js'
+import { setupLightingAndEnvironment } from './lightingAndEnvironment.js'
 import { createArchitecturalMaterials } from './materials.js'
 import { buildSpatialMarkers } from './spatialMarkers.js'
 
-const EXPLODE_GAP = 2.15
+const EXPLODE_GAP = 2.25
+const DARK_BG = new THREE.Color(0x0f1813)
+const DAY_BG = new THREE.Color(0xe7ece6)
 
 function BuildingCanvas({
   units,
@@ -18,7 +21,10 @@ function BuildingCanvas({
   layers,
   cameraPreset,
   cameraTrigger,
+  introActive,
+  onIntroComplete,
   onSelectUnit,
+  onInspectUnit,
   onSelectMaintenance,
 }) {
   const containerRef = useRef(null)
@@ -35,35 +41,37 @@ function BuildingCanvas({
     }
   })
 
-  const callbacksRef = useRef({ onSelectUnit, onSelectMaintenance })
+  const callbacksRef = useRef({ onIntroComplete, onSelectUnit, onInspectUnit, onSelectMaintenance })
   useEffect(() => {
-    callbacksRef.current = { onSelectUnit, onSelectMaintenance }
-  }, [onSelectUnit, onSelectMaintenance])
+    callbacksRef.current = { onIntroComplete, onSelectUnit, onInspectUnit, onSelectMaintenance }
+  }, [onIntroComplete, onSelectUnit, onInspectUnit, onSelectMaintenance])
 
   const stateRef = useRef({
     exploded,
     selectedFloor,
     selectedUnitId,
     cameraPreset,
+    introActive,
   })
   const controllerRef = useRef(null)
   const sceneRef = useRef(null)
+  const explodeProgressRef = useRef(0)
 
   useEffect(() => {
-    stateRef.current = { exploded, selectedFloor, selectedUnitId, cameraPreset }
-  }, [exploded, selectedFloor, selectedUnitId, cameraPreset])
+    stateRef.current = { exploded, selectedFloor, selectedUnitId, cameraPreset, introActive }
+  }, [exploded, selectedFloor, selectedUnitId, cameraPreset, introActive])
 
-  // Trigger camera preset / floor / unit focus transitions without rebuilding WebGL scene
+  // Trigger camera transitions cleanly
   useEffect(() => {
     const ctrl = controllerRef.current
     const built = sceneRef.current
-    if (!ctrl || !built) return
+    if (!ctrl || !built || introActive) return
 
     if (selectedUnitId && built.unitRegistry.has(selectedUnitId)) {
       const entry = built.unitRegistry.get(selectedUnitId)
       const worldPos = new THREE.Vector3()
       entry.unitGroup.getWorldPosition(worldPos)
-      ctrl.focusUnit(worldPos, entry.zSign)
+      ctrl.focusUnit(worldPos, entry.zSign, cameraPreset === 'interior')
       return
     }
     if (selectedFloor !== 'ALL') {
@@ -73,10 +81,20 @@ function BuildingCanvas({
         return
       }
     }
-    ctrl.applyPreset(cameraPreset || 'isometric')
-  }, [selectedUnitId, selectedFloor, cameraPreset, cameraTrigger])
+    ctrl.applyPreset(cameraPreset || 'isometric', exploded)
+  }, [selectedUnitId, selectedFloor, cameraPreset, cameraTrigger, exploded, introActive])
 
-  // Build WebGL scene when structural/data props change
+  // Allow skipping/replaying intro
+  useEffect(() => {
+    const ctrl = controllerRef.current
+    if (!ctrl) return
+    if (introActive) {
+      ctrl.playIntro(() => callbacksRef.current.onIntroComplete?.())
+    } else {
+      ctrl.cancelIntro()
+    }
+  }, [introActive])
+
   useEffect(() => {
     if (webglError) return
     const container = containerRef.current
@@ -84,39 +102,31 @@ function BuildingCanvas({
 
     let renderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     } catch {
       return
     }
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const width = container.clientWidth || 720
-    const height = container.clientHeight || 500
+    const height = container.clientHeight || 540
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setSize(width, height)
-    renderer.setClearColor(0xedf1ed, 1)
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.fog = new THREE.Fog(0xedf1ed, 28, 75)
+    const bgColor = stateRef.current.introActive && !reducedMotion ? DARK_BG.clone() : DAY_BG.clone()
+    scene.background = bgColor
+    scene.fog = new THREE.Fog(bgColor.getHex(), 32, 85)
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 160)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = !reducedMotion
-    controls.dampingFactor = 0.075
-    controls.maxPolarAngle = Math.PI / 2 - 0.04
-    controls.minDistance = 6
-    controls.maxDistance = 46
-
-    // Soft architectural lighting
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd6ce, 0.95))
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.85)
-    keyLight.position.set(16, 26, 18)
-    scene.add(keyLight)
-    const fillLight = new THREE.DirectionalLight(0xdbe6ec, 0.35)
-    fillLight.position.set(-14, 10, -12)
-    scene.add(fillLight)
+    controls.dampingFactor = 0.065
+    controls.maxPolarAngle = Math.PI / 2 - 0.03
+    controls.minDistance = 5.5
+    controls.maxDistance = 48
 
     const matKit = createArchitecturalMaterials()
     const built = buildArchitecturalScene({
@@ -129,6 +139,13 @@ function BuildingCanvas({
     scene.add(built.root)
     sceneRef.current = built
 
+    const envLight = setupLightingAndEnvironment(
+      renderer,
+      scene,
+      built.dimensions.buildingW,
+      built.dimensions.buildingD,
+    )
+
     const markers = buildSpatialMarkers({
       maintenance,
       unitRegistry: built.unitRegistry,
@@ -138,37 +155,47 @@ function BuildingCanvas({
 
     const ctrl = createCameraController(camera, controls, built.dimensions, reducedMotion)
     controllerRef.current = ctrl
-    ctrl.applyPreset(stateRef.current.cameraPreset || 'isometric')
+    if (stateRef.current.introActive) {
+      ctrl.playIntro(() => callbacksRef.current.onIntroComplete?.())
+    } else {
+      ctrl.applyPreset(stateRef.current.cameraPreset || 'isometric', stateRef.current.exploded)
+    }
 
-    // Raycasting (click vs orbit drag)
+    // Raycasting: click & double-click
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     let downX = 0
     let downY = 0
 
-    function onPointerDown(e) {
-      downX = e.clientX
-      downY = e.clientY
-    }
-
-    function onPointerUp(e) {
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return
+    function pickHit(e) {
       const rect = renderer.domElement.getBoundingClientRect()
       pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointer, camera)
       const hits = raycaster.intersectObjects(built.interactiveMeshes, false)
-      if (hits.length === 0) return
-
-      // Prioritize visible floor if isolated
+      if (hits.length === 0) return null
       const activeFloor = stateRef.current.selectedFloor
-      const visibleHit =
+      return (
         hits.find((h) => {
           const fn = h.object.userData?.floorNumber
           return activeFloor === 'ALL' || !fn || String(fn) === String(activeFloor)
         }) || hits[0]
+      )
+    }
 
-      const data = visibleHit.object.userData
+    function onPointerDown(e) {
+      downX = e.clientX
+      downY = e.clientY
+      if (stateRef.current.introActive) {
+        callbacksRef.current.onIntroComplete?.()
+      }
+    }
+
+    function onPointerUp(e) {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return
+      const hit = pickHit(e)
+      if (!hit) return
+      const data = hit.object.userData
       if (data.kind === 'maintenance') {
         callbacksRef.current.onSelectUnit?.(data.unitId)
         callbacksRef.current.onSelectMaintenance?.(data.request)
@@ -177,13 +204,24 @@ function BuildingCanvas({
       }
     }
 
+    function onDoubleClick(e) {
+      const hit = pickHit(e)
+      if (!hit) return
+      const data = hit.object.userData
+      if (data.kind === 'unit' || data.kind === 'maintenance') {
+        const uid = data.kind === 'unit' ? data.unit.id : data.unitId
+        callbacksRef.current.onInspectUnit?.(uid)
+      }
+    }
+
     renderer.domElement.addEventListener('pointerdown', onPointerDown)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
+    renderer.domElement.addEventListener('dblclick', onDoubleClick)
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return
       const w = container.clientWidth || 720
-      const h = container.clientHeight || 500
+      const h = container.clientHeight || 540
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
@@ -201,33 +239,44 @@ function BuildingCanvas({
       const elapsed = clock.elapsedTime
       const { exploded: isExploded, selectedFloor: activeFloor } = stateRef.current
 
-      // Smooth vertical floor separation & floor isolation visibility
+      // Staggered architectural floor separation easing
+      const targetExplode = isExploded ? 1 : 0
+      if (reducedMotion) {
+        explodeProgressRef.current = targetExplode
+      } else {
+        explodeProgressRef.current += (targetExplode - explodeProgressRef.current) * Math.min(1, delta * 5.2)
+      }
+
       for (const fg of built.floorGroups) {
         const { baseY, floorIndex, floorNumber } = fg.userData
-        const targetY = baseY + (isExploded ? floorIndex * EXPLODE_GAP : 0)
-        if (reducedMotion) {
-          fg.position.y = targetY
-        } else {
-          fg.position.y += (targetY - fg.position.y) * Math.min(1, delta * 8)
-        }
+        const stagger = Math.max(0, Math.min(1, explodeProgressRef.current * 1.15 - floorIndex * 0.08))
+        const easedStagger = 1 - Math.pow(1 - stagger, 3)
+        fg.position.y = baseY + easedStagger * floorIndex * EXPLODE_GAP
         fg.visible = activeFloor === 'ALL' || Number(activeFloor) === floorNumber
       }
 
+      built.updateSite(elapsed, reducedMotion)
+      envLight.updateSun(elapsed, reducedMotion)
       markers.updatePulse(elapsed, reducedMotion)
-      ctrl.update(delta)
+      const introEase = ctrl.update(delta)
+
+      // Smoothly transition sky backdrop from dark presentation to sunlit day
+      bgColor.lerpColors(DARK_BG, DAY_BG, introEase)
+      scene.background = bgColor
+      scene.fog.color.copy(bgColor)
+
       controls.update()
       renderer.render(scene, camera)
 
-      // Update projected floor labels every ~6 frames when exploded
       labelTick++
       if (labelTick % 6 === 0) {
-        if (isExploded) {
+        if (isExploded || explodeProgressRef.current > 0.15) {
           const w = container.clientWidth || 720
-          const h = container.clientHeight || 500
+          const h = container.clientHeight || 540
           const nextLabels = built.floorGroups
             .filter((fg) => fg.visible)
             .map((fg) => {
-              projVec.set(-built.dimensions.buildingW / 2 - 0.8, fg.position.y + 0.9, 0)
+              projVec.set(-built.dimensions.buildingW / 2 - 0.9, fg.position.y + 1.0, 0)
               projVec.project(camera)
               return {
                 floorNumber: fg.userData.floorNumber,
@@ -249,10 +298,12 @@ function BuildingCanvas({
       resizeObserver.disconnect()
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       renderer.domElement.removeEventListener('pointerup', onPointerUp)
+      renderer.domElement.removeEventListener('dblclick', onDoubleClick)
       controllerRef.current = null
       sceneRef.current = null
       markers.dispose()
       built.dispose()
+      envLight.dispose()
       matKit.dispose()
       controls.dispose()
       renderer.dispose()
