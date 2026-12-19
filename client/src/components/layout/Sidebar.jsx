@@ -25,6 +25,7 @@ function Sidebar({ role, currentView, onNavigate, isOpen = false, onClose }) {
         ...(isOwner ? [{ id: 'vendors', Icon: ClipboardCheckIcon, label: 'Vendors' }] : []),
         { id: 'payments', Icon: RupeeIcon, label: 'Payments' },
         { id: 'inspections', Icon: ClipboardCheckIcon, label: 'Inspections' },
+        { id: 'ai-inspector', Icon: CubeIcon, label: 'AI Inspector' },
         { id: 'twin3d', Icon: CubeIcon, label: '3D Twin' },
       ]
 

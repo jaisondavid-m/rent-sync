@@ -61,6 +61,7 @@ func run() error {
 	payments := service.NewPaymentService(store)
 	inspections := service.NewInspectionService(store)
 	vendors := service.NewVendorService(store)
+	aiInspector := service.NewAIInspectorService(store)
 	server := &http.Server{
 		Addr: cfg.Address,
 		Handler: authhttp.New(
@@ -78,6 +79,7 @@ func run() error {
 			authhttp.WithInspectionService(inspections),
 			authhttp.WithNotificationStore(store),
 			authhttp.WithVendorService(vendors),
+			authhttp.WithAIInspectorService(aiInspector),
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

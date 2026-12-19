@@ -30,7 +30,7 @@ function resizeImageFile(file) {
   })
 }
 
-function MaintenancePage({ user }) {
+function MaintenancePage({ user, onOpenAIInspector }) {
   const isOwner = user.role === 'OWNER'
   const isContractor = user.role === 'CONTRACTOR'
   const [requests, setRequests] = useState([])
@@ -380,9 +380,16 @@ function MaintenancePage({ user }) {
           </p>
         </div>
         {!isContractor ? (
-          <button className="btn-primary" onClick={() => setShowCreate((v) => !v)} type="button">
-            {showCreate ? 'Close form' : '+ New request'}
-          </button>
+          <div className="row-actions">
+            {onOpenAIInspector ? (
+              <button className="btn-secondary" onClick={onOpenAIInspector} type="button">
+                Analyze with AI Inspector
+              </button>
+            ) : null}
+            <button className="btn-primary" onClick={() => setShowCreate((v) => !v)} type="button">
+              {showCreate ? 'Close form' : '+ New request'}
+            </button>
+          </div>
         ) : null}
       </section>
 

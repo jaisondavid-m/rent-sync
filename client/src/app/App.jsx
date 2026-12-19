@@ -14,6 +14,7 @@ import InteractiveCityBackground from '../components/city/InteractiveCityBackgro
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
 
 const PropertyTwinPage = lazy(() => import('../features/property3d/PropertyTwinPage.jsx'))
+const AIInspectorPage = lazy(() => import('../features/ai-inspector/AIInspectorPage.jsx'))
 
 function App() {
   const page = {
@@ -146,13 +147,27 @@ function AuthenticatedDashboard() {
           ) : currentView === 'tenants' ? (
             <TenantsPage user={user} />
           ) : currentView === 'maintenance' ? (
-            <MaintenancePage user={user} />
+            <MaintenancePage
+              user={user}
+              onOpenAIInspector={() => setCurrentView('ai-inspector')}
+            />
           ) : currentView === 'vendors' || (user.role === 'CONTRACTOR' && currentView === 'overview') ? (
             <VendorsPage user={user} onNavigate={setCurrentView} />
           ) : currentView === 'payments' ? (
             <PaymentsPage user={user} />
           ) : currentView === 'inspections' ? (
             <InspectionsPage user={user} />
+          ) : currentView === 'ai-inspector' ? (
+            <Suspense fallback={<section className="panel"><p className="muted-copy">Loading AI Property Inspector…</p></section>}>
+              <AIInspectorPage
+                user={user}
+                onOpenProperty3D={(propId) => {
+                  setSelectedPropertyId(propId)
+                  setCurrentView('twin3d')
+                }}
+                onOpenMaintenance={() => setCurrentView('maintenance')}
+              />
+            </Suspense>
           ) : currentView === 'twin3d' ? (
             <Suspense fallback={<section className="panel"><p className="muted-copy">Loading 3D Property Twin…</p></section>}>
               <PropertyTwinPage initialPropertyId={selectedPropertyId} />

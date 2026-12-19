@@ -5,6 +5,7 @@ import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
   const isOwner = user.role === 'OWNER'
   const [data, setData] = useState(null)
+  const [aiInspections, setAiInspections] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -20,10 +21,17 @@ function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
       .finally(() => {
         if (active) setLoading(false)
       })
+    if (isOwner) {
+      apiRequest('/ai-inspections')
+        .then((res) => {
+          if (active) setAiInspections(res.inspections || [])
+        })
+        .catch(() => {})
+    }
     return () => {
       active = false
     }
-  }, [])
+  }, [isOwner])
 
   if (loading) {
     return (
@@ -173,6 +181,61 @@ function DashboardPage({ user, onNavigate, onOpenProperty3D }) {
             )}
           </section>
         </div>
+
+        <section aria-labelledby="ai-inspector-summary-title" className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2 id="ai-inspector-summary-title">AI Property Inspector</h2>
+              <p>Recent computer-vision defect detections, low-confidence reviews, and 3D twin links</p>
+            </div>
+            <button className="btn-secondary" onClick={() => onNavigate('ai-inspector')} type="button">
+              Open AI Inspector
+            </button>
+          </div>
+          {aiInspections.length === 0 ? (
+            <p className="muted-copy">No AI defect inspections submitted yet. Tenants and owners can upload photos in AI Inspector.</p>
+          ) : (
+            <div className="activity-list">
+              {aiInspections.slice(0, 5).map((item) => {
+                const lowConf = Number(item.confidence) < 0.65
+                const pendingReview = item.status === 'ANALYZED' || item.status === 'TICKET_CREATED'
+                return (
+                  <div className="activity-item" key={item.id}>
+                    <span aria-hidden="true" className="activity-marker">
+                      <WrenchIcon size={14} />
+                    </span>
+                    <div className="activity-copy" style={{ flex: 1 }}>
+                      <strong>
+                        {item.detectedDefect.replaceAll('_', ' ')} · {item.propertyName} ({item.unitNumber}, {item.roomLocation})
+                      </strong>
+                      <span>
+                        {Math.round(Number(item.confidence) * 100)}% confidence · {item.estimatedSeverity} severity · {item.inferenceRuntime}
+                        {lowConf ? ' · Needs manual review' : ''}
+                        {pendingReview ? ' · Pending owner review' : ''}
+                      </span>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        className="btn-ghost"
+                        onClick={() => onOpenProperty3D(item.propertyId)}
+                        type="button"
+                      >
+                        3D Twin
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        onClick={() => onNavigate('ai-inspector')}
+                        type="button"
+                      >
+                        Review
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </section>
       </div>
     )
   }

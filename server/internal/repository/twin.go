@@ -68,13 +68,24 @@ func (m *MySQL) GetPropertyTwin(ctx context.Context, propertyID string, user dom
 	if err != nil {
 		return domain.PropertyTwin{}, err
 	}
+	aiAll, err := m.ListAIInspections(ctx, user)
+	if err != nil {
+		return domain.PropertyTwin{}, err
+	}
+	aiFiltered := []domain.AIInspection{}
+	for _, ai := range aiAll {
+		if ai.PropertyID == propertyID {
+			aiFiltered = append(aiFiltered, ai)
+		}
+	}
 
 	return domain.PropertyTwin{
-		Property:    detail.Property,
-		Units:       units,
-		Maintenance: maint,
-		Inspections: inspections,
-		Procedural:  true,
+		Property:      detail.Property,
+		Units:         units,
+		Maintenance:   maint,
+		Inspections:   inspections,
+		AIInspections: aiFiltered,
+		Procedural:    true,
 	}, nil
 }
 

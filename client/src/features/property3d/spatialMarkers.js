@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { getRoomLocalOffset } from './buildingGeometry.js'
 
-export function buildSpatialMarkers({ maintenance, unitRegistry, interactiveMeshes, visible }) {
+export function buildSpatialMarkers({ maintenance, aiInspections, unitRegistry, interactiveMeshes, visible }) {
   const geometries = []
   const materials = []
   const pulseRings = []
@@ -28,6 +28,16 @@ export function buildSpatialMarkers({ maintenance, unitRegistry, interactiveMesh
     (m) => m.status === 'OPEN' || m.status === 'IN_PROGRESS',
   )
 
+  const aiByMaintId = new Map()
+  for (const ai of aiInspections || []) {
+    if (ai.maintenanceRequestId) {
+      aiByMaintId.set(ai.maintenanceRequestId, ai)
+    }
+  }
+
+  const aiRingGeo = new THREE.RingGeometry(0.36, 0.44, 24)
+  geometries.push(aiRingGeo)
+
   const perUnitCount = new Map()
 
   for (const req of activeRequests) {
@@ -36,6 +46,7 @@ export function buildSpatialMarkers({ maintenance, unitRegistry, interactiveMesh
     const count = perUnitCount.get(req.unitId) || 0
     perUnitCount.set(req.unitId, count + 1)
 
+    const aiMatch = aiByMaintId.get(req.id) || null
     const offset = getRoomLocalOffset(req.roomLocation)
     offset.x += (count % 2 === 0 ? 1 : -1) * Math.floor(count / 2) * 0.35
     offset.y = 1.65
@@ -46,8 +57,8 @@ export function buildSpatialMarkers({ maintenance, unitRegistry, interactiveMesh
 
     const markerMat = new THREE.MeshStandardMaterial({
       color,
-      emissive: color,
-      emissiveIntensity: 0.32,
+      emissive: aiMatch ? 0x0ea5e9 : color,
+      emissiveIntensity: aiMatch ? 0.42 : 0.32,
       roughness: 0.35,
     })
     materials.push(markerMat)
@@ -63,9 +74,24 @@ export function buildSpatialMarkers({ maintenance, unitRegistry, interactiveMesh
 
     const geo = isHigh ? highGeo : isMed ? medGeo : lowGeo
     const beacon = new THREE.Mesh(geo, markerMat)
-    beacon.userData = { kind: 'maintenance', request: req, unitId: req.unitId }
+    beacon.userData = { kind: 'maintenance', request: req, unitId: req.unitId, aiInspection: aiMatch }
     markerGroup.add(beacon)
     interactiveMeshes.push(beacon)
+
+    if (aiMatch) {
+      const aiRingMat = new THREE.MeshBasicMaterial({
+        color: 0x0ea5e9,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+      })
+      materials.push(aiRingMat)
+      const aiRing = new THREE.Mesh(aiRingGeo, aiRingMat)
+      aiRing.rotation.x = -Math.PI / 2
+      aiRing.position.y = -0.54
+      markerGroup.add(aiRing)
+      pulseRings.push(aiRing)
+    }
 
     if (isHigh && req.status === 'OPEN') {
       const ringMat = new THREE.MeshBasicMaterial({

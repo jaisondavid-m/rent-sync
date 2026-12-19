@@ -16,9 +16,10 @@ type TwinUnit struct {
 }
 
 type PropertyTwin struct {
-	Property    Property             `json:"property"`
-	Units       []TwinUnit           `json:"units"`
-	Maintenance []MaintenanceRequest `json:"maintenance"`
-	Inspections []Inspection         `json:"inspections"`
-	Procedural  bool                 `json:"procedural"`
+	Property      Property             `json:"property"`
+	Units         []TwinUnit           `json:"units"`
+	Maintenance   []MaintenanceRequest `json:"maintenance"`
+	Inspections   []Inspection         `json:"inspections"`
+	AIInspections []AIInspection       `json:"aiInspections"`
+	Procedural    bool                 `json:"procedural"`
 }

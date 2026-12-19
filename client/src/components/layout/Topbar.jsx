@@ -11,6 +11,7 @@ const VIEW_TITLES = {
   payments: 'Payments',
   twin3d: '3D Property Twin',
   inspections: 'Inspections',
+  'ai-inspector': 'AI Inspector',
 }
 
 function Topbar({ user, currentView, onLogout, onToggleMenu, menuOpen }) {
