@@ -15,6 +15,7 @@ function InteractiveCityBackground({ variant = 'workspace' }) {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
   })
 
+  const svgRef = useRef(null)
   const skyLayerRef = useRef(null)
   const groundLayerRef = useRef(null)
   const buildingLayerRef = useRef(null)
@@ -39,17 +40,20 @@ function InteractiveCityBackground({ variant = 'workspace' }) {
       rafId = requestAnimationFrame(animate)
       if (document.hidden) return
 
-      currX += (targetX - currX) * 0.06
-      currY += (targetY - currY) * 0.06
+      currX += (targetX - currX) * 0.055
+      currY += (targetY - currY) * 0.055
 
+      if (svgRef.current) {
+        svgRef.current.style.transform = `perspective(1400px) rotateX(${(-currY * 1.1).toFixed(2)}deg) rotateY(${(currX * 1.2).toFixed(2)}deg) scale(1.03)`
+      }
       if (skyLayerRef.current) {
-        skyLayerRef.current.style.transform = `translate3d(${-currX * 5}px, ${-currY * 3}px, 0)`
+        skyLayerRef.current.style.transform = `translate3d(${-currX * 6}px, ${-currY * 4}px, 0)`
       }
       if (groundLayerRef.current) {
-        groundLayerRef.current.style.transform = `translate3d(${-currX * 10}px, ${-currY * 6}px, 0)`
+        groundLayerRef.current.style.transform = `translate3d(${-currX * 11}px, ${-currY * 7}px, 0)`
       }
       if (buildingLayerRef.current) {
-        buildingLayerRef.current.style.transform = `translate3d(${-currX * 16}px, ${-currY * 10}px, 0)`
+        buildingLayerRef.current.style.transform = `translate3d(${-currX * 18}px, ${-currY * 11}px, 0)`
       }
     }
 
@@ -63,32 +67,52 @@ function InteractiveCityBackground({ variant = 'workspace' }) {
   }, [reducedMotion])
 
   return (
-    <div
-      className={`city-bg-root city-bg-${variant}`}
-      aria-hidden="true"
-    >
+    <div className={`city-bg-root city-bg-${variant}`} aria-hidden="true">
       <svg
+        ref={svgRef}
         className="city-bg-svg"
         preserveAspectRatio="xMidYMid slice"
         viewBox="0 0 1600 960"
       >
         <defs>
-          <linearGradient id="citySkyGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="citySkyGrad" x1="0" y1="0" x2="0.4" y2="1">
             <stop offset="0%" stopColor="#f3f5f1" />
-            <stop offset="100%" stopColor="#e9ede7" />
+            <stop offset="100%" stopColor="#e7ece5" />
           </linearGradient>
+          <linearGradient id="roadAsphalt" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ccd2cd" />
+            <stop offset="100%" stopColor="#c0c7c2" />
+          </linearGradient>
+          <linearGradient id="parkLawn" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#d7e4d3" />
+            <stop offset="100%" stopColor="#c6d7c2" />
+          </linearGradient>
+          <linearGradient id="pondWater" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#b2ccd4" />
+            <stop offset="100%" stopColor="#94b5bf" />
+          </linearGradient>
+          <linearGradient id="glassReflect" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#bed2dc" />
+            <stop offset="100%" stopColor="#8fa7b4" />
+          </linearGradient>
+          <linearGradient id="windowWarm" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fae6b2" />
+            <stop offset="100%" stopColor="#ebc87a" />
+          </linearGradient>
+          <radialGradient id="lampPool" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#f7dba0" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#f7dba0" stopOpacity="0" />
+          </radialGradient>
         </defs>
 
         <rect width="1600" height="960" fill="url(#citySkyGrad)" />
 
-        {/* Distant clouds / atmospheric depth layer */}
         <g ref={skyLayerRef} className="city-layer-distant">
-          <ellipse cx="290" cy="130" rx="110" ry="26" fill="#ffffff" opacity="0.55" />
-          <ellipse cx="1280" cy="110" rx="135" ry="28" fill="#ffffff" opacity="0.5" />
-          <ellipse cx="840" cy="85" rx="95" ry="20" fill="#ffffff" opacity="0.4" />
+          <ellipse cx="290" cy="130" rx="115" ry="26" fill="#ffffff" opacity="0.58" />
+          <ellipse cx="1280" cy="110" rx="140" ry="28" fill="#ffffff" opacity="0.52" />
+          <ellipse cx="840" cy="85" rx="95" ry="20" fill="#ffffff" opacity="0.42" />
         </g>
 
-        {/* Ground, Roads, Parks, & Vehicles layer */}
         <g ref={groundLayerRef}>
           <CityRoads
             activeRoute={activeRoute}
@@ -101,7 +125,6 @@ function InteractiveCityBackground({ variant = 'workspace' }) {
           <CityVehicles reducedMotion={reducedMotion} />
         </g>
 
-        {/* Architectural Buildings layer */}
         <g ref={buildingLayerRef}>
           <CityBuildings
             buildings={CITY_BUILDINGS}

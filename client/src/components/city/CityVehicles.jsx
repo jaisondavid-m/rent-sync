@@ -71,18 +71,19 @@ export function CityVehicles({ reducedMotion }) {
             className="city-interactive-target"
             onClick={() => handleCarClick(car.id)}
           >
-            <ellipse cx="0" cy="4" rx="9" ry="4.5" fill="#7c877d" opacity="0.25" />
+            <ellipse cx="1.5" cy="4.5" rx="10" ry="4.5" fill="#707a72" opacity="0.28" />
             <rect
-              x="-7"
+              x="-8"
               y="-4"
-              width="14"
-              height="7"
-              rx="2.5"
+              width="16"
+              height="7.5"
+              rx="2.6"
               fill={car.color}
               stroke={isPaused ? '#f4d58d' : '#ffffff'}
               strokeWidth={isPaused ? '1.6' : '0.8'}
             />
-            <rect x="-4" y="-6.5" width="8" height="3.5" rx="1.2" fill="#e8ece9" />
+            <rect x="-4.5" y="-6.8" width="9" height="3.8" rx="1.4" fill="#d9e3e8" />
+            <circle cx="6.5" cy="-1.2" r="1.1" fill="#fff3c4" />
           </g>
         )
       })}
