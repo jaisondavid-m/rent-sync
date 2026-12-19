@@ -14,6 +14,7 @@ const DAY_BG = new THREE.Color(0xe7ece6)
 function BuildingCanvas({
   units,
   maintenance,
+  aiInspections,
   selectedFloor,
   selectedUnitId,
   filterMode,
@@ -148,6 +149,7 @@ function BuildingCanvas({
 
     const markers = buildSpatialMarkers({
       maintenance,
+      aiInspections,
       unitRegistry: built.unitRegistry,
       interactiveMeshes: built.interactiveMeshes,
       visible: layers.markers !== false,
@@ -308,7 +310,7 @@ function BuildingCanvas({
       controls.dispose()
       renderer.dispose()
     }
-  }, [units, maintenance, filterMode, layers, selectedUnitId, webglError])
+  }, [units, maintenance, aiInspections, filterMode, layers, selectedUnitId, webglError])
 
   if (webglError) {
     return <p className="alert-banner alert-error">{webglError}</p>

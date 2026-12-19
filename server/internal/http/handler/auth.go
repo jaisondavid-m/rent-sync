@@ -45,6 +45,7 @@ type Handler struct {
 	inspections    *service.InspectionService
 	notifications  NotificationStore
 	vendors        *service.VendorService
+	aiInspector    *service.AIInspectorService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -119,6 +120,12 @@ func WithVendorService(vendors *service.VendorService) Option {
 	}
 }
 
+func WithAIInspectorService(ai *service.AIInspectorService) Option {
+	return func(h *Handler) {
+		h.aiInspector = ai
+	}
+}
+
 func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
 	for _, opt := range opts {
@@ -176,6 +183,10 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("GET /api/v1/maintenance/{requestID}/photos", h.requireUser(http.HandlerFunc(h.listPhotos)))
 	mux.Handle("POST /api/v1/maintenance/{requestID}/photos", h.requireUser(http.HandlerFunc(h.addPhoto)))
 	mux.Handle("POST /api/v1/maintenance/{requestID}/verify", h.requireUser(http.HandlerFunc(h.verifyCompletion)))
+	mux.Handle("POST /api/v1/ai-inspections/analyze", h.requireUser(http.HandlerFunc(h.analyzeAIInspection)))
+	mux.Handle("GET /api/v1/ai-inspections", h.requireUser(http.HandlerFunc(h.listAIInspections)))
+	mux.Handle("POST /api/v1/ai-inspections/{inspectionID}/confirm", h.requireUser(http.HandlerFunc(h.confirmAIInspection)))
+	mux.Handle("PATCH /api/v1/ai-inspections/{inspectionID}/review", h.requireUser(http.HandlerFunc(h.reviewAIInspection)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),

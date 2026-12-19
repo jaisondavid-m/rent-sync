@@ -364,6 +364,7 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
               <BuildingCanvas
                 units={twin.units || []}
                 maintenance={twin.maintenance || []}
+                aiInspections={twin.aiInspections || []}
                 selectedFloor={selectedFloor}
                 selectedUnitId={selectedUnitId}
                 filterMode={filterMode}
@@ -582,21 +583,53 @@ function PropertyTwinPage({ initialPropertyId = null, onClose = null }) {
                     <p className="muted-copy">No maintenance issues for this unit.</p>
                   ) : (
                     <div className="activity-list">
-                      {unitMaintenance.map((m) => (
-                        <div
-                          className={`activity-item ${selectedMaintId === m.id ? 'is-highlighted-row' : ''}`}
-                          key={m.id}
-                        >
-                          <span className={`status-pill status-${m.priority.toLowerCase()}`}>{m.priority}</span>
-                          <div className="activity-copy">
-                            <strong>{m.title}</strong>
-                            <span>
-                              {m.roomLocation} · {m.status} · {m.updatedAt ? m.updatedAt.slice(0, 10) : ''}
-                            </span>
-                            {selectedMaintId === m.id ? <span>{m.description}</span> : null}
+                      {unitMaintenance.map((m) => {
+                        const aiMatch = (twin?.aiInspections || []).find((a) => a.maintenanceRequestId === m.id)
+                        const isExpanded = selectedMaintId === m.id
+                        return (
+                          <div
+                            className={`activity-item ${isExpanded ? 'is-highlighted-row' : ''}`}
+                            key={m.id}
+                            onClick={() => setSelectedMaintId(isExpanded ? null : m.id)}
+                            style={{ cursor: 'pointer', flexWrap: 'wrap' }}
+                          >
+                            <span className={`status-pill status-${m.priority.toLowerCase()}`}>{m.priority}</span>
+                            <div className="activity-copy" style={{ flex: 1 }}>
+                              <div className="row-actions" style={{ justifyContent: 'space-between' }}>
+                                <strong>{m.title}</strong>
+                                {aiMatch ? (
+                                  <span className="ai-badge">
+                                    AI · {Math.round(Number(aiMatch.confidence) * 100)}%
+                                  </span>
+                                ) : null}
+                              </div>
+                              <span>
+                                {m.roomLocation} · {m.status} · {m.updatedAt ? m.updatedAt.slice(0, 10) : ''}
+                              </span>
+                              {isExpanded ? <span>{m.description}</span> : null}
+                              {isExpanded && aiMatch ? (
+                                <div className="ai-report-box" style={{ marginTop: 8 }}>
+                                  {aiMatch.imageData ? (
+                                    <img
+                                      alt={aiMatch.detectedDefect}
+                                      src={aiMatch.imageData}
+                                      style={{ width: '100%', maxHeight: 140, objectFit: 'cover', borderRadius: 6, marginBottom: 8 }}
+                                    />
+                                  ) : null}
+                                  <p className="ai-report-text" style={{ fontSize: 12 }}>
+                                    <strong>{aiMatch.detectedDefect.replaceAll('_', ' ')}</strong> · {aiMatch.estimatedSeverity} severity ({aiMatch.inferenceRuntime}, {aiMatch.inferenceMs} ms)
+                                    {'\n'}
+                                    {aiMatch.aiReport}
+                                  </p>
+                                  <p className="muted-copy" style={{ margin: 0, fontSize: 12 }}>
+                                    <strong>Recommended:</strong> {aiMatch.recommendedAction}
+                                  </p>
+                                </div>
+                              ) : null}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )}
                 </div>
