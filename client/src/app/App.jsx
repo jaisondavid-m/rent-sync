@@ -11,6 +11,7 @@ import VendorsPage from '../features/vendors/VendorsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import InteractiveCityBackground from '../components/city/InteractiveCityBackground.jsx'
+import { ToastProvider } from '../components/ui/ToastContext.jsx'
 import { getCurrentUser, postAuth } from '../shared/api/auth.js'
 
 const PropertyTwinPage = lazy(() => import('../features/property3d/PropertyTwinPage.jsx'))
@@ -113,6 +114,7 @@ function AuthenticatedDashboard() {
   }
 
   return (
+    <ToastProvider>
     <div className="app-shell">
       <Sidebar
         role={user.role}
@@ -123,6 +125,7 @@ function AuthenticatedDashboard() {
           setSelectedPropertyId(null)
           setCurrentView(view)
           setMobileNavOpen(false)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
         }}
       />
       <div className="app-content">
@@ -185,6 +188,7 @@ function AuthenticatedDashboard() {
         </main>
       </div>
     </div>
+    </ToastProvider>
   )
 }
 

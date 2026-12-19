@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx'
+import LoadingSkeleton from '../../components/ui/LoadingSkeleton.jsx'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 const PROPERTY_TYPES = [
@@ -20,6 +23,8 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
   const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const { showToast } = useToast()
+  const [confirmState, setConfirmState] = useState(null)
   const [showCreate, setShowCreate] = useState(false)
   const [editingProperty, setEditingProperty] = useState(false)
   const [showAddUnit, setShowAddUnit] = useState(false)
@@ -204,21 +209,31 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
     }
   }
 
+  function requestDeleteProperty(propertyId, propertyName) {
+    setConfirmState({
+      title: 'Delete property',
+      message: `Delete "${propertyName || 'this property'}" and all its vacant units? This action cannot be undone.`,
+      confirmLabel: 'Delete property',
+      onConfirm: () => handleDeleteProperty(propertyId),
+    })
+  }
+
   async function handleDeleteProperty(propertyId) {
-    if (!window.confirm('Delete this property and all its vacant units? This cannot be undone.')) {
-      return
-    }
     setSubmitting(true)
     setError('')
     setNotice('')
     try {
       await apiRequest(`/properties/${propertyId}`, { method: 'DELETE' })
+      setConfirmState(null)
       setSelectedId(null)
       setDetail(null)
       setNotice('Property deleted.')
+      showToast('Property deleted.')
       await loadProperties()
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
+      setConfirmState(null)
     } finally {
       setSubmitting(false)
     }
@@ -272,14 +287,29 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
     }
   }
 
+  function requestDeleteUnit(unitId, unitNumber) {
+    setConfirmState({
+      title: 'Delete unit',
+      message: `Remove Unit ${unitNumber || ''} from this property? Only vacant units can be removed.`,
+      confirmLabel: 'Remove unit',
+      onConfirm: () => handleDeleteUnit(unitId),
+    })
+  }
+
   async function handleDeleteUnit(unitId) {
-    if (!window.confirm('Delete this unit?')) return
+    setSubmitting(true)
     setError('')
     try {
       await apiRequest(`/properties/${selectedId}/units/${unitId}`, { method: 'DELETE' })
+      setConfirmState(null)
+      showToast('Unit removed.')
       await Promise.all([loadProperties(), loadDetail(selectedId)])
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
+      setConfirmState(null)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -292,7 +322,14 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
       <div className="page-stack">
         <div className="page-heading">
           <div>
-            <button className="btn-link" onClick={() => setSelectedId(null)} type="button">
+            <button
+              className="btn-link"
+              onClick={() => {
+                setSelectedId(null)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              type="button"
+            >
               ← Back to properties
             </button>
             <p className="eyebrow">{prop.propertyType.replace('_', ' ')}</p>
@@ -400,7 +437,7 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
                 />
               </label>
               <div className="form-actions form-field-full">
-                <button className="btn-danger" disabled={submitting} onClick={() => handleDeleteProperty(prop.id)} type="button">
+                <button className="btn-danger" disabled={submitting} onClick={() => requestDeleteProperty(prop.id, prop.name)} type="button">
                   Delete property
                 </button>
                 <button className="btn-primary" disabled={submitting} type="submit">
@@ -552,7 +589,7 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
                           <button
                             className="btn-link btn-link-danger"
                             disabled={unit.status === 'OCCUPIED'}
-                            onClick={() => handleDeleteUnit(unit.id)}
+                            onClick={() => requestDeleteUnit(unit.id, unit.unitNumber)}
                             title={unit.status === 'OCCUPIED' ? 'Cannot delete an occupied unit' : 'Delete unit'}
                             type="button"
                           >
@@ -679,9 +716,7 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
       ) : null}
 
       {loading ? (
-        <section className="panel">
-          <p className="muted-copy">Loading properties…</p>
-        </section>
+        <LoadingSkeleton count={4} variant="cards" />
       ) : properties.length === 0 ? (
         <section className="panel empty-state">
           <h2>No properties yet</h2>
@@ -730,7 +765,14 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
                         3D Twin
                       </button>
                     ) : null}
-                    <button className="btn-primary btn-sm" onClick={() => setSelectedId(prop.id)} type="button">
+                    <button
+                      className="btn-primary btn-sm"
+                      onClick={() => {
+                        setSelectedId(prop.id)
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }}
+                      type="button"
+                    >
                       Manage
                     </button>
                   </div>
@@ -740,6 +782,16 @@ function PropertiesPage({ user, initialPropertyId = null, onOpenProperty3D }) {
           })}
         </div>
       )}
+      <ConfirmDialog
+        busy={submitting}
+        confirmLabel={confirmState?.confirmLabel || 'Confirm'}
+        destructive
+        message={confirmState?.message || ''}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => confirmState?.onConfirm?.()}
+        open={Boolean(confirmState)}
+        title={confirmState?.title || 'Confirm action'}
+      />
     </div>
   )
 }

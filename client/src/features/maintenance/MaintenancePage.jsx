@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageIcon } from '../../components/icons/Icons.jsx'
+import LoadingSkeleton from '../../components/ui/LoadingSkeleton.jsx'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 const CATEGORIES = ['PLUMBING', 'ELECTRICAL', 'HVAC', 'APPLIANCE', 'STRUCTURAL', 'GENERAL']
@@ -45,12 +47,17 @@ function MaintenancePage({ user, onOpenAIInspector }) {
   const [assignVendorId, setAssignVendorId] = useState('')
   const [quoteForm, setQuoteForm] = useState({ amountDollars: 2500, estimatedDays: 1, scopeNotes: '' })
   const [photoForm, setPhotoForm] = useState({ stage: 'BEFORE', caption: '', imageData: '' })
+  const { showToast } = useToast()
+  const detailRef = useRef(null)
   const [loading, setLoading] = useState(true)
+  const [loadingDetailId, setLoadingDetailId] = useState(null)
+  const [highlightDetail, setHighlightDetail] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [filters, setFilters] = useState({ propertyId: '', status: '', priority: '' })
+  const [searchQuery, setSearchQuery] = useState('')
 
   const [form, setForm] = useState({
     propertyId: '',
@@ -133,8 +140,16 @@ function MaintenancePage({ user, onOpenAIInspector }) {
     }
   }, [form.propertyId])
 
-  async function openDetail(requestId) {
+  useEffect(() => {
+    if (!highlightDetail) return
+    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const timer = window.setTimeout(() => setHighlightDetail(false), 1600)
+    return () => window.clearTimeout(timer)
+  }, [highlightDetail])
+
+  async function openDetail(requestId, shouldScroll = true) {
     setError('')
+    setLoadingDetailId(requestId)
     try {
       const [data, commentData, quoteData, photoData] = await Promise.all([
         apiRequest(`/maintenance/${requestId}`),
@@ -154,8 +169,14 @@ function MaintenancePage({ user, onOpenAIInspector }) {
           isInternal: false,
         })
       }
+      if (shouldScroll) {
+        setHighlightDetail(true)
+      }
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
+    } finally {
+      setLoadingDetailId(null)
     }
   }
 
@@ -171,7 +192,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         body: { vendorUserId: assignVendorId },
       })
       setNotice('Vendor assigned to ticket.')
-      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+      showToast('Contractor assigned to ticket.')
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id, false)])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -196,7 +218,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
       })
       setQuoteForm({ amountDollars: 2500, estimatedDays: 1, scopeNotes: '' })
       setNotice('Repair quotation submitted for owner approval.')
-      await openDetail(selectedDetail.request.id)
+      showToast('Repair quotation submitted.')
+      await openDetail(selectedDetail.request.id, false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -214,7 +237,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         body: { status, reviewNote: status === 'APPROVED' ? 'Approved by property owner' : 'Declined by property owner' },
       })
       setNotice(`Quotation ${status.toLowerCase()}.`)
-      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+      showToast(`Quotation ${status.toLowerCase()}.`)
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id, false)])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -246,7 +270,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
       })
       setPhotoForm((f) => ({ ...f, caption: '', imageData: '' }))
       setNotice(`${photoForm.stage} photo uploaded.`)
-      await openDetail(selectedDetail.request.id)
+      showToast(`${photoForm.stage} photo uploaded.`)
+      await openDetail(selectedDetail.request.id, false)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -265,7 +290,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         body: { status: nextStatus, note: `Contractor updated status to ${nextStatus}` },
       })
       setNotice(`Work order marked ${nextStatus}.`)
-      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+      showToast(`Work order marked ${nextStatus}.`)
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id, false)])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -284,7 +310,8 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         body: { note: 'Verified repair quality and completion.' },
       })
       setNotice('Repair completion verified.')
-      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+      showToast('Repair completion verified.')
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id, false)])
     } catch (err) {
       setError(err.message)
     } finally {
@@ -305,6 +332,7 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         setComments((prev) => [...prev, res.comment])
       }
       setCommentBody('')
+      showToast('Comment posted.')
     } catch (err) {
       setError(err.message)
     }
@@ -530,6 +558,14 @@ function MaintenancePage({ user, onOpenAIInspector }) {
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
+            <input
+              aria-label="Search maintenance requests"
+              className="input-sm search-input"
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search issue, unit, room…"
+              type="search"
+              value={searchQuery}
+            />
             <select
               aria-label="Filter by priority"
               className="inline-select"
@@ -549,59 +585,85 @@ function MaintenancePage({ user, onOpenAIInspector }) {
         </div>
 
         {loading ? (
-          <p className="muted-copy">Loading maintenance requests…</p>
-        ) : requests.length === 0 ? (
-          <div className="empty-state">
-            <p>No maintenance requests match your current filters.</p>
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="property-table">
-              <thead>
-                <tr>
-                  <th scope="col">ISSUE</th>
-                  <th scope="col">LOCATION</th>
-                  <th scope="col">PRIORITY</th>
-                  <th scope="col">STATUS</th>
-                  <th scope="col">ASSIGNED</th>
-                  <th scope="col">DETAILS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((req) => (
-                  <tr key={req.id}>
-                    <td>
-                      <span className="property-name">{req.title}</span>
-                      <br />
-                      {req.category} · {req.reporterName}
-                    </td>
-                    <td>
-                      {req.propertyName}
-                      <br />
-                      {req.unitNumber ? `Unit ${req.unitNumber} · ` : ''}{req.roomLocation}
-                    </td>
-                    <td>
-                      <span className={`status-pill status-${req.priority.toLowerCase()}`}>{req.priority}</span>
-                    </td>
-                    <td>
-                      <span className={`status-pill status-${req.status.toLowerCase()}`}>{req.status}</span>
-                    </td>
-                    <td>{req.assignedTo || 'Unassigned'}</td>
-                    <td>
-                      <button className="btn-secondary btn-sm" onClick={() => openDetail(req.id)} type="button">
-                        Inspect
-                      </button>
-                    </td>
+          <LoadingSkeleton count={5} variant="table" />
+        ) : (() => {
+          const q = searchQuery.trim().toLowerCase()
+          const filteredRequests = q
+            ? requests.filter((r) =>
+                [r.title, r.propertyName, r.unitNumber, r.roomLocation, r.reporterName, r.assignedTo]
+                  .filter(Boolean)
+                  .some((val) => val.toLowerCase().includes(q)),
+              )
+            : requests
+          if (filteredRequests.length === 0) {
+            return (
+              <div className="empty-state">
+                <p>No maintenance requests match your current filters.</p>
+              </div>
+            )
+          }
+          return (
+            <div className="table-wrap">
+              <table className="property-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ISSUE</th>
+                    <th scope="col">LOCATION</th>
+                    <th scope="col">PRIORITY</th>
+                    <th scope="col">STATUS</th>
+                    <th scope="col">ASSIGNED</th>
+                    <th scope="col">DETAILS</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {filteredRequests.map((req) => {
+                    const isActive = selectedDetail?.request?.id === req.id
+                    const isOpening = loadingDetailId === req.id
+                    return (
+                      <tr className={isActive ? 'is-highlighted-row' : ''} key={req.id}>
+                        <td>
+                          <span className="property-name">{req.title}</span>
+                          <br />
+                          {req.category} · {req.reporterName}
+                        </td>
+                        <td>
+                          {req.propertyName}
+                          <br />
+                          {req.unitNumber ? `Unit ${req.unitNumber} · ` : ''}{req.roomLocation}
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${req.priority.toLowerCase()}`}>{req.priority}</span>
+                        </td>
+                        <td>
+                          <span className={`status-pill status-${req.status.toLowerCase()}`}>{req.status}</span>
+                        </td>
+                        <td>{req.assignedTo || 'Unassigned'}</td>
+                        <td>
+                          <button
+                            className={isActive ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                            disabled={isOpening}
+                            onClick={() => openDetail(req.id)}
+                            type="button"
+                          >
+                            {isOpening ? 'Opening…' : isActive ? 'Viewing' : 'Inspect'}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        })()}
       </section>
 
       {selectedDetail ? (
-        <section className="panel">
+        <section
+          aria-label="Maintenance request details"
+          className={`panel ${highlightDetail ? 'panel-highlight' : ''}`}
+          ref={detailRef}
+        >
           <div className="panel-heading">
             <div>
               <h2>{selectedDetail.request.title}</h2>

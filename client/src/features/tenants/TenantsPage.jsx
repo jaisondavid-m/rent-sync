@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
+import LoadingSkeleton from '../../components/ui/LoadingSkeleton.jsx'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 const MOVE_STATUSES = ['PENDING_MOVE_IN', 'ACTIVE', 'MOVED_OUT']
 
 function TenantsPage({ user }) {
   const isOwner = user.role === 'OWNER'
+  const { showToast } = useToast()
   const [tenants, setTenants] = useState([])
   const [properties, setProperties] = useState([])
   const [units, setUnits] = useState([])
@@ -221,7 +224,10 @@ function TenantsPage({ user }) {
                 <code className="badge-neutral">{inviteCode}</code>
                 <button
                   className="btn-link"
-                  onClick={() => navigator.clipboard?.writeText(inviteCode)}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(inviteCode)
+                    showToast('Invitation code copied to clipboard.')
+                  }}
                   type="button"
                 >
                   Copy
@@ -350,7 +356,7 @@ function TenantsPage({ user }) {
           </div>
         </div>
         {loading ? (
-          <p className="muted-copy">Loading tenant records…</p>
+          <LoadingSkeleton count={4} variant="table" />
         ) : tenants.length === 0 ? (
           <div className="empty-state">
             <p>{isOwner ? 'No tenants linked yet. Generate an invitation code or assign a tenant by email.' : 'No assigned properties yet.'}</p>

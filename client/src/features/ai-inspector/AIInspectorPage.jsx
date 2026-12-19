@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest } from '../../shared/api/client.js'
 import { resizeImageForAI, runDefectInference } from './visionEngine.js'
 
@@ -8,6 +9,7 @@ const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 
 function AIInspectorPage({ user, onOpenProperty3D, onOpenMaintenance }) {
   const isOwner = user.role === 'OWNER'
+  const { showToast } = useToast()
   const [properties, setProperties] = useState([])
   const [units, setUnits] = useState([])
   const [inspections, setInspections] = useState([])
@@ -137,8 +139,10 @@ function AIInspectorPage({ user, onOpenProperty3D, onOpenMaintenance }) {
         description: saved.aiReport,
       })
       await loadHistory()
+      showToast(`Analysis complete (${saved.inferenceRuntime}, ${saved.inferenceLatencyMs} ms).`)
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
     } finally {
       setAnalyzing(false)
       setStageText('')
@@ -158,9 +162,11 @@ function AIInspectorPage({ user, onOpenProperty3D, onOpenMaintenance }) {
       })
       setActiveResult(res.inspection)
       setNotice('Maintenance request created and pinned to the 3D Digital Twin.')
+      showToast('Maintenance request created and pinned to 3D Twin.')
       await loadHistory()
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
     } finally {
       setSubmitting(false)
     }
@@ -178,9 +184,11 @@ function AIInspectorPage({ user, onOpenProperty3D, onOpenMaintenance }) {
         },
       })
       setNotice(`AI inspection ${status.toLowerCase()}.`)
+      showToast(`AI inspection ${status.toLowerCase()}.`)
       await loadHistory()
     } catch (err) {
       setError(err.message)
+      showToast(err.message, 'error')
     } finally {
       setSubmitting(false)
     }

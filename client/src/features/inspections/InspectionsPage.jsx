@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import LoadingSkeleton from '../../components/ui/LoadingSkeleton.jsx'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest } from '../../shared/api/client.js'
 
 const RATINGS = ['GOOD', 'FAIR', 'NEEDS_REPAIR']
@@ -11,6 +13,7 @@ const DEFAULT_ROOMS = [
 
 function InspectionsPage({ user }) {
   const isOwner = user.role === 'OWNER'
+  const { showToast } = useToast()
   const [inspections, setInspections] = useState([])
   const [properties, setProperties] = useState([])
   const [units, setUnits] = useState([])
@@ -95,6 +98,7 @@ function InspectionsPage({ user }) {
       setShowCreate(false)
       setForm((f) => ({ ...f, notes: '', items: DEFAULT_ROOMS }))
       setNotice('Inspection recorded and property health score updated.')
+      showToast('Inspection recorded and health score updated.')
       await refreshInspections()
     } catch (err) {
       setError(err.message)
@@ -221,7 +225,7 @@ function InspectionsPage({ user }) {
           </div>
         </div>
         {loading ? (
-          <p className="muted-copy">Loading inspections…</p>
+          <LoadingSkeleton count={4} variant="table" />
         ) : inspections.length === 0 ? (
           <div className="empty-state">
             <p>No inspections recorded yet.</p>

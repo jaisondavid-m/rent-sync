@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import LoadingSkeleton from '../../components/ui/LoadingSkeleton.jsx'
+import { useToast } from '../../components/ui/toast.js'
 import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 const PAYMENT_STATUSES = ['DUE', 'PAID', 'OVERDUE', 'PARTIALLY_PAID']
@@ -13,6 +15,10 @@ function PaymentsPage({ user }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const { showToast } = useToast()
+  const recordRef = useRef(null)
+  const [highlightRecord, setHighlightRecord] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const [showChargeForm, setShowChargeForm] = useState(false)
   const [recordingPayment, setRecordingPayment] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -99,6 +105,13 @@ function PaymentsPage({ user }) {
     }
   }
 
+  useEffect(() => {
+    if (!highlightRecord) return
+    recordRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const timer = window.setTimeout(() => setHighlightRecord(false), 1600)
+    return () => window.clearTimeout(timer)
+  }, [highlightRecord])
+
   function startRecordPayment(payment) {
     setRecordingPayment(payment)
     setRecordForm({
@@ -107,6 +120,7 @@ function PaymentsPage({ user }) {
       referenceCode: payment.referenceCode || `REC-${payment.billingPeriod}-${payment.unitNumber}`,
       notes: payment.notes || '',
     })
+    setHighlightRecord(true)
   }
 
   async function handleRecordPayment(event) {
@@ -127,6 +141,7 @@ function PaymentsPage({ user }) {
       })
       setRecordingPayment(null)
       setNotice('Payment record updated.')
+      showToast('Payment record updated.')
       await loadPayments(statusFilter)
     } catch (err) {
       setError(err.message)
@@ -251,7 +266,7 @@ function PaymentsPage({ user }) {
       ) : null}
 
       {recordingPayment && isOwner ? (
-        <section className="panel">
+        <section className={`panel ${highlightRecord ? 'panel-highlight' : ''}`} ref={recordRef}>
           <div className="panel-heading">
             <div>
               <h2>Record payment — {recordingPayment.tenantName} (Unit {recordingPayment.unitNumber})</h2>
@@ -314,72 +329,99 @@ function PaymentsPage({ user }) {
             <h2>Rent ledger ({payments.length})</h2>
             <p>Payment tracking and receipt references (no card details stored)</p>
           </div>
-          <select
-            aria-label="Filter payments by status"
-            className="inline-select"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value)
-              loadPayments(e.target.value)
-            }}
-          >
-            <option value="">All statuses</option>
-            {PAYMENT_STATUSES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
+          <div className="row-actions">
+            <input
+              aria-label="Search rent ledger"
+              className="input-sm search-input"
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tenant, unit, ref…"
+              type="search"
+              value={searchQuery}
+            />
+            <select
+              aria-label="Filter payments by status"
+              className="inline-select"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                loadPayments(e.target.value)
+              }}
+            >
+              <option value="">All statuses</option>
+              {PAYMENT_STATUSES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {loading ? (
-          <p className="muted-copy">Loading rent records…</p>
-        ) : payments.length === 0 ? (
-          <div className="empty-state">
-            <p>No rent records found.</p>
-          </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="property-table">
-              <thead>
-                <tr>
-                  <th scope="col">PERIOD</th>
-                  <th scope="col">TENANT / UNIT</th>
-                  <th scope="col">DUE DATE</th>
-                  <th scope="col">EXPECTED</th>
-                  <th scope="col">PAID</th>
-                  <th scope="col">STATUS</th>
-                  <th scope="col">REFERENCE</th>
-                  {isOwner ? <th scope="col">ACTION</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((p) => (
-                  <tr key={p.id}>
-                    <td><span className="property-name">{p.billingPeriod}</span></td>
-                    <td>
-                      {p.tenantName}
-                      <br />
-                      {p.propertyName} · Unit {p.unitNumber}
-                    </td>
-                    <td>{p.dueDate ? p.dueDate.slice(0, 10) : '—'}</td>
-                    <td>{formatCurrencyCents(p.expectedCents)}</td>
-                    <td>{formatCurrencyCents(p.paidCents)}</td>
-                    <td>
-                      <span className={`status-pill status-${p.status.toLowerCase()}`}>{p.status}</span>
-                    </td>
-                    <td>{p.referenceCode || '—'}</td>
-                    {isOwner ? (
-                      <td>
-                        <button className="btn-secondary btn-sm" onClick={() => startRecordPayment(p)} type="button">
-                          Record
-                        </button>
-                      </td>
-                    ) : null}
+          <LoadingSkeleton count={5} variant="table" />
+        ) : (() => {
+          const q = searchQuery.trim().toLowerCase()
+          const filteredPayments = q
+            ? payments.filter((p) =>
+                [p.tenantName, p.propertyName, p.unitNumber, p.billingPeriod, p.referenceCode]
+                  .filter(Boolean)
+                  .some((val) => val.toLowerCase().includes(q)),
+              )
+            : payments
+          if (filteredPayments.length === 0) {
+            return (
+              <div className="empty-state">
+                <p>No rent records match your search or filter.</p>
+              </div>
+            )
+          }
+          return (
+            <div className="table-wrap">
+              <table className="property-table">
+                <thead>
+                  <tr>
+                    <th scope="col">PERIOD</th>
+                    <th scope="col">TENANT / UNIT</th>
+                    <th scope="col">DUE DATE</th>
+                    <th scope="col">EXPECTED</th>
+                    <th scope="col">PAID</th>
+                    <th scope="col">STATUS</th>
+                    <th scope="col">REFERENCE</th>
+                    {isOwner ? <th scope="col">ACTION</th> : null}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {filteredPayments.map((p) => (
+                    <tr className={recordingPayment?.id === p.id ? 'is-highlighted-row' : ''} key={p.id}>
+                      <td><span className="property-name">{p.billingPeriod}</span></td>
+                      <td>
+                        {p.tenantName}
+                        <br />
+                        {p.propertyName} · Unit {p.unitNumber}
+                      </td>
+                      <td>{p.dueDate ? p.dueDate.slice(0, 10) : '—'}</td>
+                      <td>{formatCurrencyCents(p.expectedCents)}</td>
+                      <td>{formatCurrencyCents(p.paidCents)}</td>
+                      <td>
+                        <span className={`status-pill status-${p.status.toLowerCase()}`}>{p.status}</span>
+                      </td>
+                      <td>{p.referenceCode || '—'}</td>
+                      {isOwner ? (
+                        <td>
+                          <button
+                            className={recordingPayment?.id === p.id ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                            onClick={() => startRecordPayment(p)}
+                            type="button"
+                          >
+                            {recordingPayment?.id === p.id ? 'Recording' : 'Record'}
+                          </button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        })()}
       </section>
     </div>
   )
