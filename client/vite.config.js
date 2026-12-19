@@ -8,6 +8,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    optimizeDeps: {
+      exclude: ['onnxruntime-web'],
+    },
     server: {
       proxy: {
         '/api': {

@@ -37,7 +37,9 @@ async function getInferenceSession() {
   if (cachedSession) {
     return { session: cachedSession, runtime: cachedRuntime }
   }
-  ort.env.wasm.wasmPaths = '/ort/'
+  if (import.meta.env.PROD) {
+    ort.env.wasm.wasmPaths = '/ort/'
+  }
   ort.env.wasm.numThreads = 1
 
   if (typeof navigator !== 'undefined' && navigator.gpu) {
