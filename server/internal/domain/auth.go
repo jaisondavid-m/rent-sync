@@ -3,8 +3,9 @@ package domain
 import "time"
 
 const (
-	RoleOwner  = "OWNER"
-	RoleTenant = "TENANT"
+	RoleOwner      = "OWNER"
+	RoleTenant     = "TENANT"
+	RoleContractor = "CONTRACTOR"
 
 	StatusPending   = "PENDING"
 	StatusActive    = "ACTIVE"

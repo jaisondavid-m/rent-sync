@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BuildingIcon, HomeIcon } from '../../components/icons/Icons.jsx'
+import { BuildingIcon, HomeIcon, WrenchIcon } from '../../components/icons/Icons.jsx'
 import { postAuth } from '../../shared/api/auth.js'
 import './auth.css'
 
@@ -219,6 +219,15 @@ function AuthPage({ page }) {
                         <span className="role-option-title">Tenant</span>
                         <span className="role-option-description">I rent a home</span>
                       </button>
+                      <button
+                        aria-pressed={role === 'CONTRACTOR'}
+                        className={role === 'CONTRACTOR' ? 'role-option is-selected' : 'role-option'}
+                        onClick={() => setRole('CONTRACTOR')}
+                        type="button"
+                      >
+                        <span className="role-option-title">Contractor</span>
+                        <span className="role-option-description">I fulfill repair jobs</span>
+                      </button>
                     </div>
                   </fieldset>
 
@@ -433,6 +442,24 @@ function AuthPage({ page }) {
                     type="button"
                   >
                     {demoLoadingRole === 'TENANT' ? 'Signing in…' : 'Explore as Tenant'}
+                  </button>
+                </div>
+
+                <div className="demo-card">
+                  <div className="demo-card-top">
+                    <span className="demo-card-icon"><WrenchIcon size={16} /></span>
+                    <div>
+                      <strong>Contractor</strong>
+                      <span>Quote on repairs, upload before/after photos, and track jobs.</span>
+                    </div>
+                  </div>
+                  <button
+                    className="demo-card-button"
+                    disabled={loading || Boolean(demoLoadingRole)}
+                    onClick={() => loginDemo('CONTRACTOR')}
+                    type="button"
+                  >
+                    {demoLoadingRole === 'CONTRACTOR' ? 'Signing in…' : 'Explore as Contractor'}
                   </button>
                 </div>
               </div>

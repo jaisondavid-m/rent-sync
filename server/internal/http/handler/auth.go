@@ -44,6 +44,7 @@ type Handler struct {
 	twin           TwinStore
 	inspections    *service.InspectionService
 	notifications  NotificationStore
+	vendors        *service.VendorService
 	frontendOrigin string
 	cookieSecure   bool
 	trustProxy     bool
@@ -112,6 +113,12 @@ func WithNotificationStore(notifications NotificationStore) Option {
 	}
 }
 
+func WithVendorService(vendors *service.VendorService) Option {
+	return func(h *Handler) {
+		h.vendors = vendors
+	}
+}
+
 func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Option) http.Handler {
 	h := &Handler{auth: auth, frontendOrigin: strings.TrimRight(frontendOrigin, "/"), cookieSecure: cookieSecure}
 	for _, opt := range opts {
@@ -161,6 +168,14 @@ func New(auth AuthService, frontendOrigin string, cookieSecure bool, opts ...Opt
 	mux.Handle("POST /api/v1/notifications/read-all", h.requireUser(http.HandlerFunc(h.markAllNotificationsRead)))
 	mux.Handle("GET /api/v1/maintenance/{requestID}/comments", h.requireUser(http.HandlerFunc(h.listTicketComments)))
 	mux.Handle("POST /api/v1/maintenance/{requestID}/comments", h.requireUser(http.HandlerFunc(h.addTicketComment)))
+	mux.Handle("GET /api/v1/vendors", h.requireUser(http.HandlerFunc(h.listVendors)))
+	mux.Handle("POST /api/v1/maintenance/{requestID}/assign-vendor", h.requireUser(http.HandlerFunc(h.assignVendor)))
+	mux.Handle("GET /api/v1/maintenance/{requestID}/quotations", h.requireUser(http.HandlerFunc(h.listQuotations)))
+	mux.Handle("POST /api/v1/maintenance/{requestID}/quotations", h.requireUser(http.HandlerFunc(h.submitQuotation)))
+	mux.Handle("PATCH /api/v1/quotations/{quotationID}/review", h.requireUser(http.HandlerFunc(h.reviewQuotation)))
+	mux.Handle("GET /api/v1/maintenance/{requestID}/photos", h.requireUser(http.HandlerFunc(h.listPhotos)))
+	mux.Handle("POST /api/v1/maintenance/{requestID}/photos", h.requireUser(http.HandlerFunc(h.addPhoto)))
+	mux.Handle("POST /api/v1/maintenance/{requestID}/verify", h.requireUser(http.HandlerFunc(h.verifyCompletion)))
 
 	return middleware.SecurityHeaders(middleware.CORS(h.frontendOrigin)(
 		middleware.CSRFMiddleware(h.auth, h.frontendOrigin, h.sessionCookieName(), h.csrfCookieName())(mux),
@@ -301,8 +316,11 @@ func (h *Handler) demoLogin(w http.ResponseWriter, r *http.Request) {
 	case domain.RoleTenant:
 		email = "tenant@rentsync.demo"
 		password = "DemoTenant2026!"
+	case domain.RoleContractor:
+		email = "contractor@rentsync.demo"
+		password = "DemoContractor2026!"
 	default:
-		writeError(w, http.StatusBadRequest, "Demo role must be OWNER or TENANT.")
+		writeError(w, http.StatusBadRequest, "Demo role must be OWNER, TENANT, or CONTRACTOR.")
 		return
 	}
 	result, err := h.auth.Login(r.Context(), email, password)

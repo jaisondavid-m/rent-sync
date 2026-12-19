@@ -103,7 +103,7 @@ func (a *Auth) Register(ctx context.Context, input Registration) error {
 	if len(phone) > 32 || !phonePattern.MatchString(phone) {
 		return ErrInvalidInput
 	}
-	if input.Role != domain.RoleOwner && input.Role != domain.RoleTenant {
+	if input.Role != domain.RoleOwner && input.Role != domain.RoleTenant && input.Role != domain.RoleContractor {
 		return ErrInvalidInput
 	}
 	if len(input.Password) < 12 || len(input.Password) > 72 || !utf8.ValidString(input.Password) ||
@@ -113,7 +113,7 @@ func (a *Auth) Register(ctx context.Context, input Registration) error {
 
 	invitationCode := strings.TrimSpace(input.InvitationCode)
 	var invitationCodeHash string
-	if input.Role == domain.RoleOwner && invitationCode != "" {
+	if input.Role != domain.RoleTenant && invitationCode != "" {
 		return ErrInvalidInput
 	}
 	if input.Role == domain.RoleTenant && invitationCode != "" {
