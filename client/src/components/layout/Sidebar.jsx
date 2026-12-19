@@ -1,6 +1,7 @@
 import {
   BuildingIcon,
   ClipboardCheckIcon,
+  CloseIcon,
   CubeIcon,
   DashboardIcon,
   RupeeIcon,
@@ -8,7 +9,7 @@ import {
   WrenchIcon,
 } from '../icons/Icons.jsx'
 
-function Sidebar({ role, currentView, onNavigate }) {
+function Sidebar({ role, currentView, onNavigate, isOpen = false, onClose }) {
   const isOwner = role === 'OWNER'
   const items = [
     { id: 'overview', Icon: DashboardIcon, label: 'Overview' },
@@ -21,20 +22,38 @@ function Sidebar({ role, currentView, onNavigate }) {
   ]
 
   return (
-    <aside className="sidebar">
-      <button
-        className="brand brand-button"
-        onClick={() => onNavigate('overview')}
-        type="button"
-        aria-label="RentSync home"
-      >
-        <span className="brand-mark" aria-hidden="true">
-          r
-        </span>
-        <span>
-          rent<span className="brand-accent">sync</span>
-        </span>
-      </button>
+    <>
+      {isOpen ? (
+        <div
+          aria-hidden="true"
+          className="sidebar-backdrop"
+          onClick={onClose}
+        />
+      ) : null}
+      <aside className={`sidebar ${isOpen ? 'is-open' : ''}`} aria-label="Sidebar navigation">
+        <div className="sidebar-top-row">
+          <button
+            className="brand brand-button"
+            onClick={() => onNavigate('overview')}
+            type="button"
+            aria-label="RentSync home"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              r
+            </span>
+            <span>
+              rent<span className="brand-accent">sync</span>
+            </span>
+          </button>
+          <button
+            aria-label="Close navigation menu"
+            className="mobile-close-button"
+            onClick={onClose}
+            type="button"
+          >
+            <CloseIcon size={18} />
+          </button>
+        </div>
 
       <p className="nav-label">Workspace</p>
       <nav className="primary-nav" aria-label="Main navigation">
@@ -60,6 +79,7 @@ function Sidebar({ role, currentView, onNavigate }) {
         <span>Propcare NW · RentSync</span>
       </div>
     </aside>
+    </>
   )
 }
 
