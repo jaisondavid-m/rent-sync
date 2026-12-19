@@ -1,20 +1,50 @@
 import { useCallback, useEffect, useState } from 'react'
 import { MessageIcon } from '../../components/icons/Icons.jsx'
-import { apiRequest } from '../../shared/api/client.js'
+import { apiRequest, formatCurrencyCents } from '../../shared/api/client.js'
 
 const CATEGORIES = ['PLUMBING', 'ELECTRICAL', 'HVAC', 'APPLIANCE', 'STRUCTURAL', 'GENERAL']
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CANCELLED']
 const ROOM_LOCATIONS = ['Kitchen', 'Bathroom', 'Living Room', 'Bedroom', 'HVAC / Utility', 'Exterior / Common']
 
+function resizeImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Unable to read image file.'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('Invalid image file.'))
+      img.onload = () => {
+        const maxDim = 800
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(img.width * scale))
+        canvas.height = Math.max(1, Math.round(img.height * scale))
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.78))
+      }
+      img.src = reader.result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 function MaintenancePage({ user }) {
   const isOwner = user.role === 'OWNER'
+  const isContractor = user.role === 'CONTRACTOR'
   const [requests, setRequests] = useState([])
   const [properties, setProperties] = useState([])
+  const [vendors, setVendors] = useState([])
   const [units, setUnits] = useState([])
   const [selectedDetail, setSelectedDetail] = useState(null)
   const [comments, setComments] = useState([])
+  const [quotations, setQuotations] = useState([])
+  const [photos, setPhotos] = useState([])
   const [commentBody, setCommentBody] = useState('')
+  const [assignVendorId, setAssignVendorId] = useState('')
+  const [quoteForm, setQuoteForm] = useState({ amountDollars: 2500, estimatedDays: 1, scopeNotes: '' })
+  const [photoForm, setPhotoForm] = useState({ stage: 'BEFORE', caption: '', imageData: '' })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -56,14 +86,23 @@ function MaintenancePage({ user }) {
 
   useEffect(() => {
     let active = true
-    Promise.all([apiRequest('/maintenance'), apiRequest('/properties')])
-      .then(([maintData, propData]) => {
+    Promise.all([
+      apiRequest('/maintenance'),
+      isContractor ? Promise.resolve({ properties: [] }) : apiRequest('/properties'),
+      isOwner ? apiRequest('/vendors') : Promise.resolve({ vendors: [] }),
+    ])
+      .then(([maintData, propData, vendorData]) => {
         if (!active) return
         setRequests(maintData.requests || [])
         const propList = propData.properties || []
         setProperties(propList)
         if (propList.length > 0) {
           setForm((prev) => ({ ...prev, propertyId: propList[0].id }))
+        }
+        const vendorList = vendorData.vendors || []
+        setVendors(vendorList)
+        if (vendorList.length > 0) {
+          setAssignVendorId(vendorList[0].userId)
         }
       })
       .catch((err) => {
@@ -75,7 +114,7 @@ function MaintenancePage({ user }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [isContractor, isOwner])
 
   useEffect(() => {
     if (!form.propertyId) return
@@ -97,12 +136,16 @@ function MaintenancePage({ user }) {
   async function openDetail(requestId) {
     setError('')
     try {
-      const [data, commentData] = await Promise.all([
+      const [data, commentData, quoteData, photoData] = await Promise.all([
         apiRequest(`/maintenance/${requestId}`),
         apiRequest(`/maintenance/${requestId}/comments`),
+        apiRequest(`/maintenance/${requestId}/quotations`),
+        apiRequest(`/maintenance/${requestId}/photos`),
       ])
       setSelectedDetail(data)
       setComments(commentData.comments || [])
+      setQuotations(quoteData.quotations || [])
+      setPhotos(photoData.photos || [])
       if (data?.request) {
         setUpdateForm({
           status: data.request.status,
@@ -113,6 +156,139 @@ function MaintenancePage({ user }) {
       }
     } catch (err) {
       setError(err.message)
+    }
+  }
+
+  async function handleAssignVendor(event) {
+    event.preventDefault()
+    if (!selectedDetail?.request?.id || !assignVendorId) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/maintenance/${selectedDetail.request.id}/assign-vendor`, {
+        method: 'POST',
+        body: { vendorUserId: assignVendorId },
+      })
+      setNotice('Vendor assigned to ticket.')
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleSubmitQuote(event) {
+    event.preventDefault()
+    if (!selectedDetail?.request?.id) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/maintenance/${selectedDetail.request.id}/quotations`, {
+        method: 'POST',
+        body: {
+          amountCents: Math.round(Number(quoteForm.amountDollars || 0) * 100),
+          estimatedDays: Number(quoteForm.estimatedDays || 1),
+          scopeNotes: quoteForm.scopeNotes,
+        },
+      })
+      setQuoteForm({ amountDollars: 2500, estimatedDays: 1, scopeNotes: '' })
+      setNotice('Repair quotation submitted for owner approval.')
+      await openDetail(selectedDetail.request.id)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleReviewQuote(quotationId, status) {
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/quotations/${quotationId}/review`, {
+        method: 'PATCH',
+        body: { status, reviewNote: status === 'APPROVED' ? 'Approved by property owner' : 'Declined by property owner' },
+      })
+      setNotice(`Quotation ${status.toLowerCase()}.`)
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handlePhotoFile(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    try {
+      const dataUrl = await resizeImageFile(file)
+      setPhotoForm((f) => ({ ...f, imageData: dataUrl }))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleUploadPhoto(event) {
+    event.preventDefault()
+    if (!selectedDetail?.request?.id || !photoForm.imageData) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/maintenance/${selectedDetail.request.id}/photos`, {
+        method: 'POST',
+        body: photoForm,
+      })
+      setPhotoForm((f) => ({ ...f, caption: '', imageData: '' }))
+      setNotice(`${photoForm.stage} photo uploaded.`)
+      await openDetail(selectedDetail.request.id)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleContractorStatus(nextStatus) {
+    if (!selectedDetail?.request?.id) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/maintenance/${selectedDetail.request.id}`, {
+        method: 'PATCH',
+        body: { status: nextStatus, note: `Contractor updated status to ${nextStatus}` },
+      })
+      setNotice(`Work order marked ${nextStatus}.`)
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleVerifyCompletion() {
+    if (!selectedDetail?.request?.id) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiRequest(`/maintenance/${selectedDetail.request.id}/verify`, {
+        method: 'POST',
+        body: { note: 'Verified repair quality and completion.' },
+      })
+      setNotice('Repair completion verified.')
+      await Promise.all([loadRequests(filters), openDetail(selectedDetail.request.id)])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -194,12 +370,20 @@ function MaintenancePage({ user }) {
       <section className="page-heading">
         <div>
           <p className="eyebrow">Operations</p>
-          <h1>Maintenance</h1>
-          <p>{isOwner ? 'Triage, assign, and resolve property issues.' : 'Submit and track maintenance requests for your home.'}</p>
+          <h1>{isContractor ? 'Work Orders & Quotations' : 'Maintenance'}</h1>
+          <p>
+            {isOwner
+              ? 'Triage issues, compare vendor quotations, approve expenses, and verify repairs.'
+              : isContractor
+                ? 'Submit repair quotations, upload before/after photos, and update job progress.'
+                : 'Submit and track maintenance requests for your home.'}
+          </p>
         </div>
-        <button className="btn-primary" onClick={() => setShowCreate((v) => !v)} type="button">
-          {showCreate ? 'Close form' : '+ New request'}
-        </button>
+        {!isContractor ? (
+          <button className="btn-primary" onClick={() => setShowCreate((v) => !v)} type="button">
+            {showCreate ? 'Close form' : '+ New request'}
+          </button>
+        ) : null}
       </section>
 
       {error ? <p className="alert-banner alert-error" role="alert">{error}</p> : null}
@@ -425,6 +609,221 @@ function MaintenancePage({ user }) {
             </button>
           </div>
           <p>{selectedDetail.request.description}</p>
+
+          {/* 5-Step Lifecycle Stepper: Report -> Quotation -> Approval -> Repair -> Verified */}
+          {(() => {
+            const req = selectedDetail.request
+            const hasQuote = quotations.length > 0
+            const hasApproval = quotations.some((q) => q.status === 'APPROVED') || Boolean(req.assignedVendorId)
+            const isRepaired = req.status === 'RESOLVED'
+            const isVerified = Boolean(req.verifiedAt)
+            const steps = [
+              { label: '1. Report', done: true },
+              { label: '2. Quotation', done: hasQuote },
+              { label: '3. Approval', done: hasApproval },
+              { label: '4. Repair', done: isRepaired },
+              { label: '5. Verified', done: isVerified },
+            ]
+            return (
+              <div className="lifecycle-stepper" aria-label="Repair lifecycle progress">
+                {steps.map((st) => (
+                  <span className={`lifecycle-step ${st.done ? 'is-done' : ''}`} key={st.label}>
+                    {st.done ? '✓ ' : ''}{st.label}
+                  </span>
+                ))}
+              </div>
+            )
+          })()}
+
+          {/* Owner: Assign Vendor & Verify Completion */}
+          {isOwner ? (
+            <div className="action-row" style={{ marginBottom: 14 }}>
+              {vendors.length > 0 ? (
+                <form className="action-row" onSubmit={handleAssignVendor}>
+                  <select
+                    aria-label="Select contractor"
+                    className="inline-select"
+                    value={assignVendorId}
+                    onChange={(e) => setAssignVendorId(e.target.value)}
+                  >
+                    {vendors.map((v) => (
+                      <option key={v.userId} value={v.userId}>
+                        {v.companyName} ({v.specialty})
+                      </option>
+                    ))}
+                  </select>
+                  <button className="btn-secondary btn-sm" disabled={submitting} type="submit">
+                    Assign Vendor
+                  </button>
+                </form>
+              ) : null}
+              {selectedDetail.request.status === 'RESOLVED' && !selectedDetail.request.verifiedAt ? (
+                <button className="btn-primary btn-sm" disabled={submitting} onClick={handleVerifyCompletion} type="button">
+                  ✓ Verify Completion
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Contractor: Status progression */}
+          {isContractor && selectedDetail.request.assignedVendorId === user.id ? (
+            <div className="action-row" style={{ marginBottom: 14 }}>
+              {selectedDetail.request.status === 'OPEN' ? (
+                <button className="btn-primary btn-sm" disabled={submitting} onClick={() => handleContractorStatus('IN_PROGRESS')} type="button">
+                  Start Repair (In Progress)
+                </button>
+              ) : null}
+              {selectedDetail.request.status === 'IN_PROGRESS' ? (
+                <button className="btn-primary btn-sm" disabled={submitting} onClick={() => handleContractorStatus('RESOLVED')} type="button">
+                  Mark Repaired (Resolved)
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* Quotations Comparison & Submission */}
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--color-border-soft)' }}>
+            <h3 style={{ margin: '0 0 10px', fontSize: 13 }}>Repair Quotations ({quotations.length})</h3>
+            {quotations.length === 0 ? (
+              <p className="muted-copy">No repair quotations submitted yet.</p>
+            ) : (
+              <div className="table-wrap" style={{ marginBottom: 12 }}>
+                <table className="property-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">VENDOR</th>
+                      <th scope="col">AMOUNT</th>
+                      <th scope="col">ETA</th>
+                      <th scope="col">SCOPE</th>
+                      <th scope="col">STATUS</th>
+                      {isOwner ? <th scope="col">EXPENSE APPROVAL</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {quotations.map((q) => (
+                      <tr key={q.id}>
+                        <td>
+                          <span className="property-name">{q.companyName}</span>
+                          <br />
+                          {q.vendorName} · {q.specialty}
+                        </td>
+                        <td><strong>{formatCurrencyCents(q.amountCents)}</strong></td>
+                        <td>{q.estimatedDays}d</td>
+                        <td style={{ whiteSpace: 'normal', minWidth: 180 }}>{q.scopeNotes}</td>
+                        <td>
+                          <span className={`status-pill status-${q.status.toLowerCase()}`}>{q.status}</span>
+                        </td>
+                        {isOwner ? (
+                          <td>
+                            {q.status === 'PENDING' ? (
+                              <div className="action-row">
+                                <button className="btn-primary btn-sm" disabled={submitting} onClick={() => handleReviewQuote(q.id, 'APPROVED')} type="button">
+                                  Approve
+                                </button>
+                                <button className="btn-danger btn-sm" disabled={submitting} onClick={() => handleReviewQuote(q.id, 'REJECTED')} type="button">
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="muted-copy">{q.reviewNote || 'Reviewed'}</span>
+                            )}
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {isContractor ? (
+              <form className="form-grid" onSubmit={handleSubmitQuote} style={{ marginTop: 10 }}>
+                <label className="form-field">
+                  <span>Quote amount (INR)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    required
+                    value={quoteForm.amountDollars}
+                    onChange={(e) => setQuoteForm((f) => ({ ...f, amountDollars: e.target.value }))}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Estimated days</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    required
+                    value={quoteForm.estimatedDays}
+                    onChange={(e) => setQuoteForm((f) => ({ ...f, estimatedDays: e.target.value }))}
+                  />
+                </label>
+                <label className="form-field form-field-full">
+                  <span>Scope of work & parts</span>
+                  <input
+                    placeholder="Describe parts, labor, and repair plan"
+                    required
+                    value={quoteForm.scopeNotes}
+                    onChange={(e) => setQuoteForm((f) => ({ ...f, scopeNotes: e.target.value }))}
+                  />
+                </label>
+                <div className="form-actions form-field-full">
+                  <button className="btn-primary btn-sm" disabled={submitting} type="submit">
+                    Submit Quotation
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </div>
+
+          {/* Before / After Repair Photos */}
+          <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--color-border-soft)' }}>
+            <h3 style={{ margin: '0 0 10px', fontSize: 13 }}>Before & After Repair Photos ({photos.length})</h3>
+            {photos.length > 0 ? (
+              <div className="photo-grid" style={{ marginBottom: 12 }}>
+                {photos.map((ph) => (
+                  <figure className="photo-card" key={ph.id}>
+                    <img alt={`${ph.stage} repair: ${ph.caption || 'evidence'}`} src={ph.imageData} />
+                    <figcaption>
+                      <span className="badge-neutral">{ph.stage}</span>
+                      <span>{ph.caption || ph.uploaderName}</span>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : (
+              <p className="muted-copy">No before/after photos uploaded yet.</p>
+            )}
+
+            <form className="action-row" onSubmit={handleUploadPhoto}>
+              <select
+                aria-label="Photo stage"
+                className="inline-select"
+                value={photoForm.stage}
+                onChange={(e) => setPhotoForm((f) => ({ ...f, stage: e.target.value }))}
+              >
+                <option value="BEFORE">BEFORE</option>
+                <option value="AFTER">AFTER</option>
+              </select>
+              <input
+                aria-label="Photo caption"
+                className="inline-select"
+                placeholder="Caption (optional)"
+                value={photoForm.caption}
+                onChange={(e) => setPhotoForm((f) => ({ ...f, caption: e.target.value }))}
+              />
+              <input
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Choose repair photo"
+                onChange={handlePhotoFile}
+                type="file"
+              />
+              <button className="btn-secondary btn-sm" disabled={submitting || !photoForm.imageData} type="submit">
+                Upload Photo
+              </button>
+            </form>
+          </div>
 
           {isOwner ? (
             <form className="form-grid" onSubmit={handleUpdate}>

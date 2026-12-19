@@ -7,6 +7,7 @@ import TenantsPage from '../features/tenants/TenantsPage.jsx'
 import MaintenancePage from '../features/maintenance/MaintenancePage.jsx'
 import PaymentsPage from '../features/payments/PaymentsPage.jsx'
 import InspectionsPage from '../features/inspections/InspectionsPage.jsx'
+import VendorsPage from '../features/vendors/VendorsPage.jsx'
 import Sidebar from '../components/layout/Sidebar.jsx'
 import Topbar from '../components/layout/Topbar.jsx'
 import InteractiveCityBackground from '../components/city/InteractiveCityBackground.jsx'
@@ -146,6 +147,8 @@ function AuthenticatedDashboard() {
             <TenantsPage user={user} />
           ) : currentView === 'maintenance' ? (
             <MaintenancePage user={user} />
+          ) : currentView === 'vendors' || (user.role === 'CONTRACTOR' && currentView === 'overview') ? (
+            <VendorsPage user={user} onNavigate={setCurrentView} />
           ) : currentView === 'payments' ? (
             <PaymentsPage user={user} />
           ) : currentView === 'inspections' ? (

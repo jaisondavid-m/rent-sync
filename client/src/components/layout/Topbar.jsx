@@ -7,6 +7,7 @@ const VIEW_TITLES = {
   properties: 'Properties',
   tenants: 'Tenants',
   maintenance: 'Maintenance',
+  vendors: 'Vendors & Contractors',
   payments: 'Payments',
   twin3d: '3D Property Twin',
   inspections: 'Inspections',
@@ -81,7 +82,8 @@ function Topbar({ user, currentView, onLogout, onToggleMenu, menuOpen }) {
     .toUpperCase()
 
   const shortName = user.fullName.replace(/\s*\([^)]*\)\s*/g, '').trim()
-  const roleLabel = user.role === 'OWNER' ? 'Property Owner' : 'Tenant'
+  const roleLabel =
+    user.role === 'OWNER' ? 'Property Owner' : user.role === 'CONTRACTOR' ? 'Contractor' : 'Tenant'
 
   return (
     <header className="topbar">

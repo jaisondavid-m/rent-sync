@@ -11,15 +11,22 @@ import {
 
 function Sidebar({ role, currentView, onNavigate, isOpen = false, onClose }) {
   const isOwner = role === 'OWNER'
-  const items = [
-    { id: 'overview', Icon: DashboardIcon, label: 'Overview' },
-    { id: 'properties', Icon: BuildingIcon, label: 'Properties' },
-    { id: 'tenants', Icon: UsersIcon, label: isOwner ? 'Tenants' : 'My Rental' },
-    { id: 'maintenance', Icon: WrenchIcon, label: 'Maintenance' },
-    { id: 'payments', Icon: RupeeIcon, label: 'Payments' },
-    { id: 'inspections', Icon: ClipboardCheckIcon, label: 'Inspections' },
-    { id: 'twin3d', Icon: CubeIcon, label: '3D Twin' },
-  ]
+  const isContractor = role === 'CONTRACTOR'
+  const items = isContractor
+    ? [
+        { id: 'vendors', Icon: DashboardIcon, label: 'Contractor Hub' },
+        { id: 'maintenance', Icon: WrenchIcon, label: 'Work Orders' },
+      ]
+    : [
+        { id: 'overview', Icon: DashboardIcon, label: 'Overview' },
+        { id: 'properties', Icon: BuildingIcon, label: 'Properties' },
+        { id: 'tenants', Icon: UsersIcon, label: isOwner ? 'Tenants' : 'My Rental' },
+        { id: 'maintenance', Icon: WrenchIcon, label: 'Maintenance' },
+        ...(isOwner ? [{ id: 'vendors', Icon: ClipboardCheckIcon, label: 'Vendors' }] : []),
+        { id: 'payments', Icon: RupeeIcon, label: 'Payments' },
+        { id: 'inspections', Icon: ClipboardCheckIcon, label: 'Inspections' },
+        { id: 'twin3d', Icon: CubeIcon, label: '3D Twin' },
+      ]
 
   return (
     <>
@@ -75,7 +82,7 @@ function Sidebar({ role, currentView, onNavigate, isOpen = false, onClose }) {
 
       <div className="sidebar-spacer" />
       <div className="workspace-card">
-        <strong>{isOwner ? 'Owner Workspace' : 'Tenant Portal'}</strong>
+        <strong>{isOwner ? 'Owner Workspace' : isContractor ? 'Contractor Portal' : 'Tenant Portal'}</strong>
         <span>Propcare NW · RentSync</span>
       </div>
     </aside>

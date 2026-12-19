@@ -18,6 +18,9 @@ func (m *MySQL) ListMaintenance(ctx context.Context, userID, role string, filter
 	if role == domain.RoleOwner {
 		where = append(where, "p.owner_user_id = ?")
 		args = append(args, userID)
+	} else if role == domain.RoleContractor {
+		where = append(where, "(mr.assigned_vendor_id = ? OR EXISTS (SELECT 1 FROM maintenance_quotations mq WHERE mq.request_id = mr.id AND mq.vendor_user_id = ?) OR (mr.status = 'OPEN' AND mr.assigned_vendor_id IS NULL))")
+		args = append(args, userID, userID)
 	} else {
 		where = append(where, "mr.reporter_user_id = ?")
 		args = append(args, userID)
@@ -36,8 +39,8 @@ func (m *MySQL) ListMaintenance(ctx context.Context, userID, role string, filter
 	}
 
 	query := `SELECT mr.id, mr.property_id, p.name, mr.unit_id, un.unit_number, un.floor_number,
-		mr.reporter_user_id, u.full_name, mr.assigned_to, mr.room_location, mr.category, mr.priority,
-		mr.status, mr.title, mr.description, mr.created_at, mr.updated_at, mr.resolved_at
+		mr.reporter_user_id, u.full_name, mr.assigned_to, mr.assigned_vendor_id, mr.room_location, mr.category, mr.priority,
+		mr.status, mr.title, mr.description, mr.created_at, mr.updated_at, mr.resolved_at, mr.verified_at
 		FROM maintenance_requests mr
 		JOIN properties p ON p.id = mr.property_id
 		JOIN users u ON u.id = mr.reporter_user_id
@@ -161,8 +164,8 @@ func (m *MySQL) CreateMaintenance(ctx context.Context, user domain.User, input s
 func (m *MySQL) GetMaintenanceDetail(ctx context.Context, requestID string, user domain.User) (domain.MaintenanceDetail, error) {
 	var ownerID string
 	row := m.db.QueryRowContext(ctx, `SELECT mr.id, mr.property_id, p.name, mr.unit_id, un.unit_number, un.floor_number,
-		mr.reporter_user_id, u.full_name, mr.assigned_to, mr.room_location, mr.category, mr.priority,
-		mr.status, mr.title, mr.description, mr.created_at, mr.updated_at, mr.resolved_at, p.owner_user_id
+		mr.reporter_user_id, u.full_name, mr.assigned_to, mr.assigned_vendor_id, mr.room_location, mr.category, mr.priority,
+		mr.status, mr.title, mr.description, mr.created_at, mr.updated_at, mr.resolved_at, mr.verified_at, p.owner_user_id
 		FROM maintenance_requests mr
 		JOIN properties p ON p.id = mr.property_id
 		JOIN users u ON u.id = mr.reporter_user_id
@@ -170,12 +173,12 @@ func (m *MySQL) GetMaintenanceDetail(ctx context.Context, requestID string, user
 		WHERE mr.id = ?`, requestID)
 
 	var r domain.MaintenanceRequest
-	var unitID, unitNumber sql.NullString
+	var unitID, unitNumber, assignedVendorID sql.NullString
 	var floorNumber sql.NullInt64
-	var resolvedAt sql.NullTime
+	var resolvedAt, verifiedAt sql.NullTime
 	err := row.Scan(&r.ID, &r.PropertyID, &r.PropertyName, &unitID, &unitNumber, &floorNumber,
-		&r.ReporterUserID, &r.ReporterName, &r.AssignedTo, &r.RoomLocation, &r.Category, &r.Priority,
-		&r.Status, &r.Title, &r.Description, &r.CreatedAt, &r.UpdatedAt, &resolvedAt, &ownerID)
+		&r.ReporterUserID, &r.ReporterName, &r.AssignedTo, &assignedVendorID, &r.RoomLocation, &r.Category, &r.Priority,
+		&r.Status, &r.Title, &r.Description, &r.CreatedAt, &r.UpdatedAt, &resolvedAt, &verifiedAt, &ownerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.MaintenanceDetail{}, domain.ErrNotFound
 	}
@@ -188,6 +191,18 @@ func (m *MySQL) GetMaintenanceDetail(ctx context.Context, requestID string, user
 	if user.Role == domain.RoleTenant && r.ReporterUserID != user.ID {
 		return domain.MaintenanceDetail{}, domain.ErrForbidden
 	}
+	if user.Role == domain.RoleContractor {
+		assignedMatch := assignedVendorID.Valid && assignedVendorID.String == user.ID
+		openBiddable := r.Status == "OPEN" && !assignedVendorID.Valid
+		if !assignedMatch && !openBiddable {
+			var hasQuote int
+			_ = m.db.QueryRowContext(ctx, `SELECT 1 FROM maintenance_quotations WHERE request_id = ? AND vendor_user_id = ? LIMIT 1`,
+				requestID, user.ID).Scan(&hasQuote)
+			if hasQuote != 1 {
+				return domain.MaintenanceDetail{}, domain.ErrForbidden
+			}
+		}
+	}
 	if unitID.Valid {
 		v := unitID.String
 		r.UnitID = &v
@@ -196,6 +211,10 @@ func (m *MySQL) GetMaintenanceDetail(ctx context.Context, requestID string, user
 		v := unitNumber.String
 		r.UnitNumber = &v
 	}
+	if assignedVendorID.Valid {
+		v := assignedVendorID.String
+		r.AssignedVendorID = &v
+	}
 	if floorNumber.Valid {
 		v := int(floorNumber.Int64)
 		r.FloorNumber = &v
@@ -203,6 +222,10 @@ func (m *MySQL) GetMaintenanceDetail(ctx context.Context, requestID string, user
 	if resolvedAt.Valid {
 		t := resolvedAt.Time
 		r.ResolvedAt = &t
+	}
+	if verifiedAt.Valid {
+		t := verifiedAt.Time
+		r.VerifiedAt = &t
 	}
 
 	logQuery := `SELECT l.id, l.request_id, l.actor_user_id, u.full_name, l.from_status, l.to_status, l.note, l.is_internal, l.created_at
@@ -239,9 +262,10 @@ func (m *MySQL) UpdateMaintenance(ctx context.Context, requestID string, user do
 	defer tx.Rollback()
 
 	var ownerID, reporterID, currentStatus, currentAssigned string
-	err = tx.QueryRowContext(ctx, `SELECT p.owner_user_id, mr.reporter_user_id, mr.status, mr.assigned_to
+	var assignedVendorID sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT p.owner_user_id, mr.reporter_user_id, mr.status, mr.assigned_to, mr.assigned_vendor_id
 		FROM maintenance_requests mr JOIN properties p ON p.id = mr.property_id
-		WHERE mr.id = ? FOR UPDATE`, requestID).Scan(&ownerID, &reporterID, &currentStatus, &currentAssigned)
+		WHERE mr.id = ? FOR UPDATE`, requestID).Scan(&ownerID, &reporterID, &currentStatus, &currentAssigned, &assignedVendorID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.MaintenanceRequest{}, domain.ErrNotFound
 	}
@@ -252,6 +276,9 @@ func (m *MySQL) UpdateMaintenance(ctx context.Context, requestID string, user do
 		return domain.MaintenanceRequest{}, domain.ErrForbidden
 	}
 	if user.Role == domain.RoleTenant && reporterID != user.ID {
+		return domain.MaintenanceRequest{}, domain.ErrForbidden
+	}
+	if user.Role == domain.RoleContractor && (!assignedVendorID.Valid || assignedVendorID.String != user.ID) {
 		return domain.MaintenanceRequest{}, domain.ErrForbidden
 	}
 
@@ -307,12 +334,12 @@ func (m *MySQL) UpdateMaintenance(ctx context.Context, requestID string, user do
 
 func scanMaintenanceRequest(row interface{ Scan(...any) error }) (domain.MaintenanceRequest, error) {
 	var r domain.MaintenanceRequest
-	var unitID, unitNumber sql.NullString
+	var unitID, unitNumber, assignedVendorID sql.NullString
 	var floorNumber sql.NullInt64
-	var resolvedAt sql.NullTime
+	var resolvedAt, verifiedAt sql.NullTime
 	if err := row.Scan(&r.ID, &r.PropertyID, &r.PropertyName, &unitID, &unitNumber, &floorNumber,
-		&r.ReporterUserID, &r.ReporterName, &r.AssignedTo, &r.RoomLocation, &r.Category, &r.Priority,
-		&r.Status, &r.Title, &r.Description, &r.CreatedAt, &r.UpdatedAt, &resolvedAt); err != nil {
+		&r.ReporterUserID, &r.ReporterName, &r.AssignedTo, &assignedVendorID, &r.RoomLocation, &r.Category, &r.Priority,
+		&r.Status, &r.Title, &r.Description, &r.CreatedAt, &r.UpdatedAt, &resolvedAt, &verifiedAt); err != nil {
 		return domain.MaintenanceRequest{}, err
 	}
 	if unitID.Valid {
@@ -323,6 +350,10 @@ func scanMaintenanceRequest(row interface{ Scan(...any) error }) (domain.Mainten
 		v := unitNumber.String
 		r.UnitNumber = &v
 	}
+	if assignedVendorID.Valid {
+		v := assignedVendorID.String
+		r.AssignedVendorID = &v
+	}
 	if floorNumber.Valid {
 		v := int(floorNumber.Int64)
 		r.FloorNumber = &v
@@ -330,6 +361,10 @@ func scanMaintenanceRequest(row interface{ Scan(...any) error }) (domain.Mainten
 	if resolvedAt.Valid {
 		t := resolvedAt.Time
 		r.ResolvedAt = &t
+	}
+	if verifiedAt.Valid {
+		t := verifiedAt.Time
+		r.VerifiedAt = &t
 	}
 	return r, nil
 }

@@ -69,9 +69,13 @@ func run(reset bool) error {
 
 	ownerID := "11111111-1111-4111-8111-111111111101"
 	tenantDemoID := "22222222-2222-4222-8222-222222222201" // Ananya Deshmukh (Explore as Tenant)
+	contractor1ID := "cccccccc-cccc-4ccc-8ccc-ccccccccccc1"
+	contractor2ID := "cccccccc-cccc-4ccc-8ccc-ccccccccccc2"
 
 	users := []demoUser{
 		{ID: ownerID, FullName: "Aravind Krishnan (Propcare NW)", Email: "owner@rentsync.demo", Phone: "+91 98450 11220", Password: "DemoOwner2026!", Role: domain.RoleOwner},
+		{ID: contractor1ID, FullName: "Kiran Deshpande", Email: "contractor@rentsync.demo", Phone: "+91 98451 77880", Password: "DemoContractor2026!", Role: domain.RoleContractor},
+		{ID: contractor2ID, FullName: "Suresh Babu", Email: "contractor2@rentsync.demo", Phone: "+91 98451 77881", Password: "DemoContractor2026!", Role: domain.RoleContractor},
 		{ID: tenantDemoID, FullName: "Ananya Deshmukh", Email: "tenant@rentsync.demo", Phone: "+91 98201 44510", Password: "DemoTenant2026!", Role: domain.RoleTenant},
 		{ID: "22222222-2222-4222-8222-222222222202", FullName: "Rohan Kulkarni", Email: "rohan.kulkarni@rentsync.demo", Phone: "+91 98201 44511", Password: "DemoTenant2026!", Role: domain.RoleTenant},
 		{ID: "22222222-2222-4222-8222-222222222203", FullName: "Priya Nair", Email: "priya.nair@rentsync.demo", Phone: "+91 98201 44512", Password: "DemoTenant2026!", Role: domain.RoleTenant},
@@ -88,6 +92,15 @@ func run(reset bool) error {
 		if err := upsertDemoUser(ctx, db, u, now); err != nil {
 			return fmt.Errorf("seed user %s: %w", u.Email, err)
 		}
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT IGNORE INTO vendor_profiles
+		(user_id, company_name, specialty, service_area, hourly_rate_cents, created_at, updated_at)
+		VALUES
+		(?, 'Apex Plumbing & MEP', 'PLUMBING', 'Indiranagar & Koramangala, Bengaluru', 85000, ?, ?),
+		(?, 'VoltCraft Electricals', 'ELECTRICAL', 'Central Bengaluru & Pune', 95000, ?, ?)`,
+		contractor1ID, now, now, contractor2ID, now, now); err != nil {
+		return err
 	}
 
 	propA := "33333333-3333-4333-8333-333333333301" // Willow Creek Residences (12 units: 9 occupied, 3 vacant)
@@ -260,6 +273,28 @@ func run(reset bool) error {
 		return err
 	}
 
+	// Assign contractors & seed competing repair quotations for comparison
+	if _, err := db.ExecContext(ctx, `UPDATE maintenance_requests SET assigned_vendor_id = ?, verified_at = ?, verified_by_user_id = ? WHERE id = '77777777-7777-4777-8777-777777777704' AND assigned_vendor_id IS NULL`,
+		contractor1ID, now.Add(-12*time.Hour), ownerID); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE maintenance_requests SET assigned_vendor_id = ? WHERE id = '77777777-7777-4777-8777-777777777705' AND assigned_vendor_id IS NULL`,
+		contractor2ID); err != nil {
+		return err
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT IGNORE INTO maintenance_quotations
+		(id, request_id, vendor_user_id, amount_cents, estimated_days, scope_notes, status, reviewed_by_user_id, review_note, reviewed_at, created_at)
+		VALUES
+		('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', '77777777-7777-4777-8777-777777777701', ?, 240000, 1, 'Replace brass hot-water angle valve, PTFE seal, and pressure-test vanity line.', 'PENDING', NULL, '', NULL, ?),
+		('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', '77777777-7777-4777-8777-777777777701', ?, 310000, 2, 'Full under-sink valve & braided hose replacement with waterproof silicone resealing.', 'PENDING', NULL, '', NULL, ?),
+		('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3', '77777777-7777-4777-8777-777777777704', ?, 450000, 2, 'Scrape damp patch, apply damp-proof primer, and 2 coats emulsion paint.', 'APPROVED', ?, 'Approved for immediate execution', ?, ?)`,
+		contractor1ID, now.Add(-3*time.Hour),
+		contractor2ID, now.Add(-2*time.Hour),
+		contractor1ID, ownerID, now.Add(-30*time.Hour), now.Add(-32*time.Hour)); err != nil {
+		return err
+	}
+
 	log.Println("Realistic Propcare NW demo portfolio seeded successfully.")
 	return nil
 }
@@ -267,6 +302,8 @@ func run(reset bool) error {
 func resetDemoData(ctx context.Context, db *sql.DB) error {
 	// Strictly delete only deterministic demo IDs so real user records are never touched.
 	queries := []string{
+		`DELETE FROM maintenance_photos WHERE id LIKE 'bbbbbbbb-bbbb-4bbb-8bbb-%'`,
+		`DELETE FROM maintenance_quotations WHERE id LIKE 'aaaaaaaa-aaaa-4aaa-8aaa-%'`,
 		`DELETE FROM notifications WHERE id LIKE '99999999-9999-4999-8999-%'`,
 		`DELETE FROM inspection_items WHERE id LIKE '88888888-8888-4888-8888-%'`,
 		`DELETE FROM inspections WHERE id LIKE '88888888-8888-4888-8888-%'`,

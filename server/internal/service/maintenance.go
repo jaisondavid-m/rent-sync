@@ -132,6 +132,10 @@ func IsValidMaintenanceTransition(role, fromStatus, toStatus string) bool {
 	if role == domain.RoleTenant {
 		return fromStatus == "OPEN" && toStatus == "CANCELLED"
 	}
+	if role == domain.RoleContractor {
+		return (fromStatus == "OPEN" && toStatus == "IN_PROGRESS") ||
+			(fromStatus == "IN_PROGRESS" && toStatus == "RESOLVED")
+	}
 	switch fromStatus {
 	case "OPEN":
 		return toStatus == "IN_PROGRESS" || toStatus == "RESOLVED" || toStatus == "CANCELLED"
