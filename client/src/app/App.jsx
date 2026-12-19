@@ -44,6 +44,16 @@ function AuthenticatedDashboard() {
   const [error, setError] = useState('')
   const [currentView, setCurrentView] = useState('overview')
   const [selectedPropertyId, setSelectedPropertyId] = useState(null)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  useEffect(() => {
+    if (!mobileNavOpen) return
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setMobileNavOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [mobileNavOpen])
 
   useEffect(() => {
     let active = true
@@ -105,13 +115,22 @@ function AuthenticatedDashboard() {
       <Sidebar
         role={user.role}
         currentView={currentView}
+        isOpen={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
         onNavigate={(view) => {
           setSelectedPropertyId(null)
           setCurrentView(view)
+          setMobileNavOpen(false)
         }}
       />
       <div className="app-content">
-        <Topbar currentView={currentView} onLogout={logout} user={user} />
+        <Topbar
+          currentView={currentView}
+          menuOpen={mobileNavOpen}
+          onLogout={logout}
+          onToggleMenu={() => setMobileNavOpen((v) => !v)}
+          user={user}
+        />
         {error ? <p className="dashboard-error" role="alert">{error}</p> : null}
         <main className="main-content" id="overview">
           {currentView === 'properties' ? (

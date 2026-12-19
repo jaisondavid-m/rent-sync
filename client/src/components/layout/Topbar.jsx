@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../../shared/api/client.js'
-import { BellIcon } from '../icons/Icons.jsx'
+import { BellIcon, MenuIcon } from '../icons/Icons.jsx'
 
 const VIEW_TITLES = {
   overview: 'Overview',
@@ -12,7 +12,7 @@ const VIEW_TITLES = {
   inspections: 'Inspections',
 }
 
-function Topbar({ user, currentView, onLogout }) {
+function Topbar({ user, currentView, onLogout, onToggleMenu, menuOpen }) {
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -60,8 +60,19 @@ function Topbar({ user, currentView, onLogout }) {
 
   return (
     <header className="topbar">
-      <div className="breadcrumbs">
-        Workspace <span aria-hidden="true">/</span> <strong>{VIEW_TITLES[currentView] || 'Overview'}</strong>
+      <div className="topbar-left">
+        <button
+          aria-expanded={menuOpen}
+          aria-label="Open navigation menu"
+          className="hamburger-button"
+          onClick={onToggleMenu}
+          type="button"
+        >
+          <MenuIcon size={18} />
+        </button>
+        <div className="breadcrumbs">
+          <span className="breadcrumbs-root">Workspace <span aria-hidden="true">/</span></span> <strong>{VIEW_TITLES[currentView] || 'Overview'}</strong>
+        </div>
       </div>
       <div className="topbar-actions">
         <div className="notif-wrap">
