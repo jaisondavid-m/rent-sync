@@ -3,25 +3,40 @@
 **Smart Property Management Meets Spatial & Edge-AI Property Intelligence**  
 *Built for the Snapdragon – Global Hackathon in collaboration with Propcare NW.*
 
+**[Live Demo: https://json.hackclub.app](https://json.hackclub.app)** — Click **Explore as Owner**, **Explore as Tenant**, or **Explore as Contractor** (no sign-up required).
+
 ![RentSync Owner Overview](docs/screenshots/owner-overview.jpg)
 
 ---
 
-## Why RentSync?
+## The Real-World Gap — And How RentSync Solves It
 
-Property owners, managers, and contractors still run multi-crore portfolios on scattered spreadsheets, WhatsApp threads, and disconnected rent trackers. When a tenant spots a leak or crack, nobody can *see* where it is, verify what caused it, compare repair quotes cleanly, or connect it to the building's overall health.
+Property management firms like **Propcare NW** and independent landlords lose time, money, and asset value every day because operational tools are disconnected from physical reality:
 
-**RentSync brings every property, tenant, contractor, rupee, inspection, and AI-assisted repair into one calm, visual workspace—anchored by an interactive 3D Digital Twin, on-device computer vision, and a living 2D city atmosphere.**
+| The Industry Gap Today | How RentSync Solves It | Measurable Business Impact |
+| :--- | :--- | :--- |
+| **Flat, Blind Spreadsheets:** Managers see row IDs like `Unit 201` with zero spatial context of *where* leaks, vacancies, or recurring defects cluster. | **Interactive 3D Property Twin:** Every building renders as an interactive 3D architectural model with floor explosion, unit inspector, and room-level issue pins. | Instant portfolio situational awareness in seconds instead of digging through folders. |
+| **Vague Tenant Complaints:** Tenants send blurry WhatsApp photos with no severity triage, room history, or contractor routing—causing wasted site visits. | **On-Device AI Property Inspector:** Runs client-side computer vision (`WebGPU` / `WASM`, Snapdragon NPU-ready via Qualcomm AI Hub) to detect defects, overlay bounding boxes, pull unit history, and pin confirmed tickets into 3D. | Faster triage, zero external vision-API cost, and automatic recurrence detection. |
+| **Opaque Repair Costs & Unverified Work:** Landlords pay arbitrary repair bills with no quote comparison or proof that the repair actually happened. | **Contractor & Vendor Intelligence:** Dedicated Contractor Hub with competing quote comparison, owner expense approval, before/after photo proof, and verified completion tracking. | Eliminates unverified billing and holds contractors accountable to a 5-step audit trail. |
+| **Disconnected Rent, Leases & Inspections:** Rent ledgers, room inspections, and maintenance live in separate apps that never reconcile. | **Unified Operational Core:** Every property, lease, `₹` rent statement, inspection health score, and notification is transactionally linked and role-isolated. | Single source of truth for Owners, Tenants, and Contractors. |
 
 ---
 
-## What Makes RentSync Stand Out
+## Flagship Differentiators
 
-### 1. Spatial Property Intelligence (Interactive 3D Building Twin)
-Instead of burying managers in endless tables, RentSync turns every building into a **living architectural 3D model**:
-- **Cinematic Launch & Exploded Floor View:** Watch floors separate smoothly in 3D to reveal every apartment's layout, occupancy, and health at a glance.
-- **Instant Unit Inspector:** Click any apartment to see who lives there, monthly rent (`₹`), payment status, inspection score, and open repairs.
-- **Live Spatial Issue Pins & AI Halos:** Maintenance requests appear directly on the affected room—with a distinct cyan halo on AI-inspected issues showing the original defect photo, confidence score, and recommended action.
+### 1. On-Device AI Property Inspector (Edge Vision → 3D Twin)
+Tenants and owners upload a defect photo directly in the browser—no cloud LLM vision dependency, no fabricated scores:
+- **Real On-Device Inference:** Powered by **ONNX Runtime Web** (`WebGPU` acceleration with `WASM` CPU fallback, running in ~`192 ms` on WebGPU in production) with a reproducible **Qualcomm AI Hub** (`ai-inference/qualcomm_ai_hub_export.py`) INT8 compilation pipeline for **Snapdragon NPU**.
+- **Honest Confidence & Historical Context:** Displays bounding boxes, active runtime & measured latency, flags `< 65%` detections for manual review, and enriches the report with real unit/room maintenance & inspection history before creating a ticket.
+
+![RentSync AI Property Inspector](docs/screenshots/ai-property-inspector.jpg)
+
+---
+
+### 2. Spatial Property Intelligence (Interactive 3D Building Twin)
+RentSync turns every property into a **living architectural 3D model** connected to live database records:
+- **Cinematic Launch & Signature Exploded View:** Smoothly separate floors in 3D to inspect every apartment's occupancy, rent status, and health score (`0–100`).
+- **Live Spatial Issue Pins & AI Halos:** Maintenance tickets appear directly on the affected room (`Kitchen`, `Bathroom`, `Bedroom`, `Living Room`, `HVAC / Utility`, `Exterior / Common`). AI-inspected issues carry a distinct cyan halo showing the original defect photo, confidence, and recommended action.
 
 | Interactive 3D Building Twin | Signature Exploded Floor View |
 | :---: | :---: |
@@ -29,28 +44,21 @@ Instead of burying managers in endless tables, RentSync turns every building int
 
 ---
 
-### 2. AI Property Inspector (On-Device Vision to 3D Maintenance)
-Tenants and owners can photograph any property defect—water leakage, wall cracks, mold/dampness, electrical faults, or plumbing damage—and turn it into an actionable, spatially pinned repair ticket:
-- **Genuine On-Device Inference:** Runs client-side computer vision via **ONNX Runtime Web** (`WebGPU` with `WASM` CPU fallback) using an INT8 quantized model—honestly reporting the active runtime and real measured latency with zero fabricated predictions.
-- **Snapdragon NPU Ready:** Includes a reproducible **Qualcomm AI Hub** (`ai-inference/qualcomm_ai_hub_export.py`) pipeline to compile and INT8-quantize defect detection models for Snapdragon NPU execution.
-- **Historical Context & Safe Confirmation:** Combines visual detection with the unit's real past maintenance and inspection history, flags low-confidence (`< 65%`) results for manual review, and lets the user confirm or edit room, category, and severity before creating a ticket and pinning it to the 3D Twin.
+### 3. Contractor & Vendor Intelligence (Report → Quote → Approval → Repair → Verified)
+A complete accountability loop between property owners and maintenance vendors:
+- **Dedicated Contractor Hub:** Contractors track assigned jobs, verified completion rate, and average approved quotation.
+- **5-Step Maintenance Lifecycle:** Every ticket displays live progress (`1. Report → 2. Quotation → 3. Approval → 4. Repair → 5. Verified`), competing repair quotes, before/after photo proof, and owner verification.
+
+| Contractor Hub & Performance | 5-Step Quote & Repair Lifecycle |
+| :---: | :---: |
+| ![Contractor Hub](docs/screenshots/contractor-hub.jpg) | ![Contractor Quotation Lifecycle](docs/screenshots/contractor-quotation-lifecycle.jpg) |
+
+![Contractor Work Orders & Search](docs/screenshots/contractor-work-orders.jpg)
 
 ---
 
-### 3. Contractor & Vendor Intelligence
-End-to-end repair accountability from issue to verified completion:
-- **Report → Quotation → Approval → Repair → Verified Completion:** Contractors log into their own dedicated **Contractor Hub**, inspect open tickets, and submit itemized repair quotes.
-- **Side-by-Side Quote Comparison:** Owners compare competing contractor quotations, approve or reject expenses with notes, and assign the winning vendor.
-- **Before/After Proof & Verification:** Contractors upload before and after repair photos, and owners formally verify completion with full audit logging.
-
----
-
-### 4. Complete Property, Maintenance, Rent & Inspection Workflows
-Every number in RentSync is live, reconciled, and role-protected:
-- **Portfolio & Units:** Multi-floor buildings (**Willow Creek Residences**, **Oakwood Family Homes**, **Cedar Grove Apartments**) with live occupancy tracking and unit-level management.
-- **Maintenance Triage:** Room-tagged repair requests (`OPEN → IN_PROGRESS → RESOLVED`) with full audit trails and owner-tenant-contractor messaging.
-- **Rent & Payments:** Clear multi-month financial ledger (`PAID`, `DUE`, `OVERDUE`, `PARTIALLY_PAID`) with receipt references.
-- **Property Inspections:** Room-by-room condition checklists with automated health scoring (`GOOD`, `FAIR`, `NEEDS_REPAIR`) synced directly to the 3D twin.
+### 4. End-to-End Portfolio, Rent & Inspection Operations
+Every metric on the Owner and Tenant dashboards reconciles directly with live MySQL records:
 
 | Properties Portfolio | Maintenance Triage |
 | :---: | :---: |
@@ -62,17 +70,19 @@ Every number in RentSync is live, reconciled, and role-protected:
 
 ---
 
-### 5. Dedicated Tenant & Contractor Portals
-Tenants get a private portal to view their home, check rent statements, run AI defect inspections, and track repairs. Contractors get a focused workspace to submit quotes, upload repair photos, and manage assigned work orders.
+### 5. Dedicated Tenant Portal
+Tenants get a private, focused workspace to view their lease, check upcoming `₹` rent statements, run AI defect inspections, and track repairs in real time.
 
 ![RentSync Tenant Portal](docs/screenshots/tenant-portal.jpg)
 
 ---
 
-### 6. Zero-Friction Judge Experience
-No sign-up wall. On the login screen, click **Explore as Owner**, **Explore as Tenant**, or **Explore as Contractor** to step straight into a realistic, pre-populated portfolio featuring **3 properties, 7 floors, 20 units, 14 tenants, 4 contractors, 16 maintenance workflows, competing quotes, and multi-month rent records**.
+## Zero-Friction Judge Walkthrough (30 Seconds)
 
-All demo credentials and idempotent database seed/reset commands are documented in [DEMO_CREDENTIALS.md](DEMO_CREDENTIALS.md).
+1. Open **[https://json.hackclub.app](https://json.hackclub.app)** (or `http://localhost` locally).
+2. Click **Explore as Owner** to see **Willow Creek Residences** (3 floors, 12 units), **Oakwood Family Homes** (4 units), live rent collection (`₹`), competing contractor quotes, and the **3D Twin**.
+3. Click **Explore as Tenant** to test **AI Inspector** with a defect photo, see real on-device bounding boxes + unit history, and confirm a ticket onto the 3D Twin.
+4. Click **Explore as Contractor** to step into **Apex Plumbing & MEP**'s Contractor Hub, inspect work orders, and submit a repair quotation.
 
 ---
 
@@ -80,10 +90,10 @@ All demo credentials and idempotent database seed/reset commands are documented 
 
 ```bash
 docker compose up -d --build
+docker compose exec api rentsync-seed
 ```
 
-Then open **`http://localhost`** in your browser and click **Explore as Owner**, **Explore as Tenant**, or **Explore as Contractor**.
-
+Then open **`http://localhost`** in your browser.  
 *(Automated CI/CD deployment is ready out of the box via `Jenkinsfile`, `docker-compose.yml`, and `nginx/default.conf`.)*
 
 ---
@@ -93,7 +103,7 @@ Then open **`http://localhost`** in your browser and click **Explore as Owner**,
 ### Portfolio & Property Management
 - **Multi-Property Portfolio:** Create, view, edit, and manage residential apartments, townhouses, and mixed-use buildings with live occupancy percentages and expected monthly rent rolls.
 - **Floor & Unit Architecture:** Configure building floors and auto-generate units or manage individual units (`bedrooms`, `bathrooms`, `monthly rent`, and `VACANT` / `OCCUPIED` / `MAINTENANCE` status).
-- **Safe Relationship Integrity:** Prevents accidental deletion of occupied buildings or units with active leases.
+- **Safe Relationship Integrity:** Prevents accidental deletion of occupied buildings or units with active leases (protected by accessible confirmation dialogs).
 
 ### Tenant & Lease Lifecycle
 - **Single-Use Invitation Codes:** Owners generate expiring, single-use invitation codes for any property; tenants can join during sign-up or redeem a code later from **My Rental**.
@@ -108,7 +118,7 @@ Then open **`http://localhost`** in your browser and click **Explore as Owner**,
 ### Contractor, Maintenance & Communication
 - **Room-Level Issue Reporting:** Submit requests pinpointed to exact units and rooms (`Kitchen`, `Bathroom`, `Bedroom`, `Living Room`, `HVAC / Utility`, `Exterior / Common`) with categories and priorities (`LOW`, `MEDIUM`, `HIGH`, `URGENT`).
 - **Quotations & Expense Approval:** Contractors submit quotes (`amount`, `estimated days`, `scope`); owners compare quotes, approve/reject, and verify completed repairs with before/after photos.
-- **Real-Time In-App Notifications:** Automatic alerts for new maintenance issues, contractor assignments, quote decisions, payment receipts, and ticket comments, with unread counts and one-click mark-all-read.
+- **Real-Time In-App Notifications & Instant Search:** Automatic alerts for new maintenance issues, contractor assignments, quote decisions, payment receipts, and ticket comments, plus live search and auto-scroll focus across tables.
 
 ### Rent & Financial Tracking
 - **Monthly Rent Ledger:** Generate monthly charges per active lease and track `PAID`, `DUE`, `OVERDUE`, and `PARTIALLY_PAID` balances in `₹` (INR).
@@ -126,5 +136,5 @@ Then open **`http://localhost`** in your browser and click **Explore as Owner**,
 - **Interactive 2D Living City Background:** Elevated isometric neighborhood with cursor parallax, clickable buildings, swaying park trees, and animated traffic that stays cleanly behind all cards for effortless readability.
 
 ### Enterprise-Grade Security & Automated Delivery
-- **Zero-Trust Auth & Isolation:** Encrypted passwords, revocable database-backed sessions, strict `HttpOnly` cookies, CSRF protection on every state-changing action, and server-side ownership checks on every endpoint.
+- **Zero-Trust Auth & Isolation:** Bcrypt password hashing, revocable database-backed sessions, strict `HttpOnly` cookies, CSRF protection on every state-changing action, and server-side ownership checks on every endpoint.
 - **Production-Ready DevOps:** Containerized Go API, React + Nginx web server, MySQL 8.0, and a declarative `Jenkinsfile` pipeline for automated testing, building, and deployment.
